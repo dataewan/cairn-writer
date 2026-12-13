@@ -76,8 +76,8 @@ Privacy (the rules are enforced in `core`, so the CLI and the desk behave the sa
 - `.gitignore` is read with the `ignore` crate, the same matcher ripgrep uses.
 - Anything that feeds a model leaves private notes out: `graph --json`, `similar` output, and desk generation prompts. A `--include-private` flag exists for local-only uses.
 - Private notes are still embedded, because the embedding model runs locally.
-- **Claude Code is guarded live, with nothing to keep in sync.** The vault's `.claude/settings.json` registers `cairn guard` once as a `PreToolUse` hook on `Read`, `Edit`, `Grep` and `Glob`. On every call, the hook checks the target path against the current `.gitignore` and blocks the call if the path matches. Editing `.gitignore` takes effect immediately. There are no generated rules that can go stale.
-- The hook can't reliably police `Bash` commands like `cat private.md`. In milestone 2, check whether Claude Code's sandbox can enforce the same paths for Bash, or deny `Bash(cat:*)` and similar in the vault.
+- **Claude Code is guarded live, with nothing to keep in sync.** The vault's `.claude/settings.json` registers `cairn guard` once as a `PreToolUse` hook on file tools and `Bash`. On every call, the hook checks the target path against the current `.gitignore` and blocks the call if the path matches. Editing `.gitignore` takes effect immediately. There are no generated rules that can go stale.
+- For `Bash`, the hook blocks commands that name a private file (`cat private.md`). It can't see which files broad commands like `grep -r` will open, so `AGENTS.md` tells agents to search with `rg`, which skips gitignored files.
 
 Embeddings:
 - Computed per note.
@@ -85,7 +85,7 @@ Embeddings:
 - Use a local model (Ollama `nomic-embed-text`) so note contents don't leave the machine for indexing.
 
 ### B. Maintenance through Claude Code
-A `CLAUDE.md` in the vault describes the conventions: flat folder, filename format, links written as `[descriptive text](./id.md)`, notes kept short. Skills:
+An `AGENTS.md` in the vault (installed from `cairn-kit/`) describes the conventions for any coding agent: flat folder, filename format, links written as `[descriptive text](./id.md)`, notes kept short. Skills:
 
 - **`/new-note`** — creates a note with `cairn new` and suggests links to and from existing notes.
 - **`/connect [note|topic]`** — uses `cairn similar` to shortlist candidates, reads them, and proposes links with descriptive text.
@@ -161,7 +161,7 @@ Draft prose for this section...
 ## 6. Milestones
 
 1. **`core` + `cairn` CLI.** Parser with the link rules above, tested against the real vault, plus `backlinks`, `orphans`, `lint` and `graph --json`. *Done when* `cairn lint` on the real vault produces a list you agree with.
-2. **Maintenance.** Vault `CLAUDE.md`, the `cairn guard` hook, `cairn new` and the `/new-note`, `/tidy` and `/research` skills.
+2. **Maintenance.** Vault `AGENTS.md`, the `cairn guard` hook, `cairn new` and the `/new-note`, `/tidy` and `/research` skills.
 3. **Embeddings.** `cairn similar` and the `/connect` skill. *Done when* a `/connect` pass over 20 orphan notes yields links you'd actually keep.
 4. **Desk, read-only.** Tauri shell: vault sidebar, desk file rendered as an outline with cards, link arcs, open-in-Neovim, live reload.
 5. **Desk, writing.** Drag and drop of cards and headings, written back as small edits; draft preview with click-to-Neovim; generation per section.

@@ -91,6 +91,7 @@ dependencies = [
  "cairn-core",
  "clap",
  "insta",
+ "jiff",
  "serde_json",
 ]
 

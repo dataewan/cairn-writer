@@ -1,3 +1,5 @@
+mod guard;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -35,6 +37,21 @@ enum Command {
     },
     /// Everything known about one note.
     Show { note: String },
+    /// Create an empty note named YYYYMMDDHHMM-<title as slug>.md and print its path.
+    New {
+        /// Words for the filename, e.g. "Boehm's curve" → 202612131405-boehms-curve.md
+        title: Vec<String>,
+        /// Timestamp to use instead of now, as YYYYMMDDHHMM.
+        #[arg(long, value_parser = parse_stamp)]
+        at: Option<jiff::civil::DateTime>,
+    },
+    /// Claude Code PreToolUse hook: reads the hook's JSON on stdin and blocks any tool
+    /// call that would read or change a private (gitignored) file in the vault.
+    Guard,
+}
+
+fn parse_stamp(s: &str) -> Result<jiff::civil::DateTime, String> {
+    jiff::civil::DateTime::strptime("%Y%m%d%H%M", s).map_err(|e| format!("expected YYYYMMDDHHMM: {e}"))
 }
 
 fn main() -> ExitCode {
@@ -48,6 +65,20 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> Result<ExitCode> {
+    match cli.command {
+        Command::Guard => return Ok(guard::run(&cli.vault)),
+        Command::New { title, at } => {
+            let at = at.unwrap_or_else(|| jiff::ZonedDateTime::now().datetime());
+            let path = Vault::create_note(&cli.vault, &title.join(" "), at)?;
+            if cli.json {
+                print!("{}", pretty(json!({ "path": path })));
+            } else {
+                println!("{}", path.display());
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {}
+    }
     let vault = Vault::load(&cli.vault)?;
     let out = match cli.command {
         Command::Backlinks { note } => backlinks(&vault, &note, cli.json)?,
@@ -60,6 +91,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Graph { include_private } => graph(&vault, include_private, cli.json),
         Command::Show { note } => show(&vault, &note, cli.json)?,
+        Command::Guard | Command::New { .. } => unreachable!(),
     };
     print!("{out}");
     Ok(ExitCode::SUCCESS)

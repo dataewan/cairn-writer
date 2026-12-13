@@ -12,17 +12,27 @@ use std::path::{Path, PathBuf};
 pub use graph::{DanglingLink, Edge, Graph, GraphNote};
 pub use links::{Link, LinkSyntax, LinkTarget};
 pub use lint::{Finding, Rule, Severity};
-pub use note::{Note, NoteId};
+pub use note::{Note, NoteId, slugify};
+pub use privacy::Privacy;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("can't read {path}: {source}")]
+    #[error("can't read {path}")]
     Io { path: PathBuf, source: std::io::Error },
+    #[error("can't create {path}")]
+    Create { path: PathBuf, source: std::io::Error },
+    #[error("{0} already exists")]
+    Exists(PathBuf),
+    #[error("'{0}' has no letters or digits to make a filename from")]
+    BadTitle(String),
     #[error("no note matches '{0}'")]
     NotFound(String),
     #[error("'{query}' matches {} notes:\n  {}", matches.len(), matches.join("\n  "))]
     Ambiguous { query: String, matches: Vec<String> },
 }
+
+/// Instructions for coding agents, which live in the vault but aren't notes.
+const AGENT_FILES: &[&str] = &["AGENTS.md", "CLAUDE.md"];
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -56,7 +66,8 @@ impl Vault {
         for name in names.into_iter().filter(|n| n.ends_with(".md")) {
             match note::parse_filename(name) {
                 Some((id, created)) => parsed.push((id, created, root.join(name))),
-                None => loose.push(root.join(name)),
+                None if !AGENT_FILES.contains(&name.as_str()) => loose.push(root.join(name)),
+                None => {}
             }
         }
 
@@ -69,7 +80,7 @@ impl Vault {
             let note = Note {
                 title: note::title(&id, &body),
                 links: links::extract(&body, &resolver),
-                private: privacy.is_private(&path),
+                private: privacy.is_private(path.file_name().map_or(path.as_ref(), Path::new)),
                 id: id.clone(),
                 created,
                 path,
@@ -77,6 +88,25 @@ impl Vault {
             notes.insert(id, note);
         }
         Ok(Vault { root: root.to_path_buf(), notes, loose })
+    }
+
+    /// Creates an empty note named `<at>-<slug of title>.md` and returns its path.
+    /// Fails if the title has no usable characters or the file already exists.
+    pub fn create_note(root: &Path, title: &str, at: jiff::civil::DateTime) -> Result<PathBuf> {
+        let slug = slugify(title);
+        if slug.is_empty() {
+            return Err(Error::BadTitle(title.to_string()));
+        }
+        let path = root.join(format!("{}-{slug}.md", at.strftime("%Y%m%d%H%M")));
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|source| match source.kind() {
+                std::io::ErrorKind::AlreadyExists => Error::Exists(path.clone()),
+                _ => Error::Create { path: path.clone(), source },
+            })?;
+        Ok(path)
     }
 
     /// All notes, oldest first.

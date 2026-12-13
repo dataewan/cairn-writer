@@ -71,6 +71,19 @@ pub fn title(id: &NoteId, body: &str) -> String {
         .unwrap_or_else(|| id.slug().replace('-', " "))
 }
 
+/// Lowercase ASCII words joined by `-`: `"Boehm's Curve!"` → `boehms-curve`.
+pub fn slugify(title: &str) -> String {
+    let mut slug = String::new();
+    for c in title.chars().filter(|c| !matches!(c, '\'' | '’')) {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    slug.trim_end_matches('-').to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +107,15 @@ mod tests {
         for name in ["TODO.md", "202006100416.md", "202006100416-.md", "20200610041-x.md", "202006100416-x.txt", "202006100416_x.md"] {
             assert!(parse_filename(name).is_none(), "{name}");
         }
+    }
+
+    #[test]
+    fn slugs() {
+        assert_eq!(slugify("Boehm's Curve!"), "boehms-curve");
+        assert_eq!(slugify("  AI maturity — in the SDLC  "), "ai-maturity-in-the-sdlc");
+        assert_eq!(slugify("brainstorming doesn’t work"), "brainstorming-doesnt-work");
+        assert_eq!(slugify("1001 albums"), "1001-albums");
+        assert_eq!(slugify("—"), "");
     }
 
     #[test]

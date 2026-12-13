@@ -21,6 +21,7 @@ cairn orphans               # notes with no links in or out
 cairn backlinks <note>      # notes that link to <note>
 cairn show <note>           # title, date, links and backlinks for one note
 cairn graph --json          # every note and link, for scripts and Claude
+cairn new <title words>     # create an empty YYYYMMDDHHMM-slug.md note, print its path
 ```
 
 `<note>` can be a filename, an id, or any fragment that matches a single note, e.g. `cairn show bigtable`.
@@ -28,6 +29,16 @@ cairn graph --json          # every note and link, for scripts and Claude
 Add `--json` to any command for machine-readable output.
 
 Notes matched by the vault's `.gitignore` are private. They're marked 🔒 and left out of `graph --json` unless you pass `--include-private`.
+
+## Agents in the vault
+
+`cairn-kit/` holds the files to copy into the vault root:
+
+- `AGENTS.md`: the note conventions, editing rules and privacy rules, for any coding agent. Claude Code reads it directly (v2.1.277 or later).
+- `.claude/skills/`: the Claude Code skills `/new-note`, `/tidy` and `/research`.
+- `.claude/settings.json`: Claude Code permissions and the privacy hook.
+
+The settings register `cairn guard` as a hook. It runs before every file and shell tool call and blocks any that would read or change a gitignored (private) note, so `cairn` must be on your `PATH`.
 
 ## Development
 
@@ -41,6 +52,6 @@ Snapshots use [insta](https://insta.rs). After an intended output change, run `c
 ## Status
 
 - [x] Milestone 1: parser and `cairn` CLI ([MILESTONE-1.md](MILESTONE-1.md))
-- [ ] Milestone 2: maintenance with Claude Code (`cairn new`, privacy hook, skills)
+- [x] Milestone 2: maintenance with Claude Code (`cairn new`, privacy hook, skills)
 - [ ] Milestone 3: embeddings and `cairn similar`
 - [ ] Milestones 4–6: the desk
