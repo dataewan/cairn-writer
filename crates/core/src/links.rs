@@ -21,26 +21,14 @@ pub enum LinkSyntax {
     Wiki,
 }
 
-/// Why a link's text doesn't describe the connection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum GenericText {
-    /// Empty, or a filler word like `here`.
-    Filler,
-    /// The target's filename or id, e.g. `[202006270656-thinking-in-systems.md](…)`.
-    Filename,
-    /// The target's slug as words, e.g. `[thinking in systems](…)`. Readable, so not linted.
-    Title,
-}
-
 #[derive(Debug, Clone)]
 pub struct Link {
     pub target: LinkTarget,
     pub text: String,
     /// The sentence containing the link.
     pub context: String,
-    /// `Some` when the text names the target rather than saying why it's linked.
-    pub generic_text: Option<GenericText>,
+    /// The text is empty, a filler word, or just names the target, so it doesn't say why it's linked.
+    pub generic_text: bool,
     pub syntax: LinkSyntax,
     pub line: usize,
 }
@@ -48,7 +36,7 @@ pub struct Link {
 impl Link {
     /// The link text, or the context sentence when the text says nothing.
     pub fn label(&self) -> &str {
-        if self.generic_text.is_some() { &self.context } else { &self.text }
+        if self.generic_text { &self.context } else { &self.text }
     }
 }
 
@@ -203,16 +191,14 @@ fn normalise(s: &str) -> String {
     s.replace(['-', '_'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn is_generic(text: &str, target: &LinkTarget) -> Option<GenericText> {
+fn is_generic(text: &str, target: &LinkTarget) -> bool {
     let text = normalise(text);
     if text.is_empty() || GENERIC.contains(&text.as_str()) {
-        return Some(GenericText::Filler);
+        return true;
     }
     match target {
-        LinkTarget::Note(id) if text == normalise(id.as_str()) => Some(GenericText::Filename),
-        LinkTarget::Note(id) if text == normalise(id.slug()) => Some(GenericText::Title),
-        LinkTarget::Dangling(name) | LinkTarget::File(name) if text == normalise(name) => Some(GenericText::Filename),
-        _ => None,
+        LinkTarget::Note(id) => text == normalise(id.as_str()) || text == normalise(id.slug()),
+        LinkTarget::Dangling(name) | LinkTarget::File(name) => text == normalise(name),
     }
 }
 
@@ -292,7 +278,7 @@ mod tests {
         let l = links("Also [[202006270656-thinking-in-systems]] and [[202101140712-product-discovery|discovery]].");
         assert_eq!(l[0].syntax, LinkSyntax::Wiki);
         assert_eq!(l[0].target, note("202006270656-thinking-in-systems"));
-        assert_eq!(l[0].generic_text, Some(GenericText::Filename));
+        assert!(l[0].generic_text);
         assert_eq!(l[1].text, "discovery");
     }
 
@@ -305,8 +291,7 @@ mod tests {
              [](202006270656-thinking-in-systems.md)",
         );
         let generic: Vec<_> = l.iter().map(|l| l.generic_text).collect();
-        use GenericText::*;
-        assert_eq!(generic, vec![Some(Filler), Some(Title), Some(Filename), Some(Title), None, Some(Filler)]);
+        assert_eq!(generic, vec![true, true, true, true, false, true]);
     }
 
     #[test]

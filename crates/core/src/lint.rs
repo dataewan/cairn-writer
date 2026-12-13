@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use crate::Vault;
-use crate::links::{GenericText, LinkSyntax, LinkTarget};
+use crate::links::{LinkSyntax, LinkTarget};
 use crate::note::NoteId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -20,7 +20,6 @@ pub enum Rule {
     DanglingLink,
     InvalidDate,
     Wikilink,
-    GenericLinkText,
     SelfLink,
     LooseFile,
 }
@@ -30,7 +29,7 @@ impl Rule {
         match self {
             Rule::DanglingLink | Rule::InvalidDate => Severity::Error,
             Rule::Wikilink => Severity::Warning,
-            Rule::GenericLinkText | Rule::SelfLink | Rule::LooseFile => Severity::Info,
+            Rule::SelfLink | Rule::LooseFile => Severity::Info,
         }
     }
 
@@ -39,7 +38,6 @@ impl Rule {
             Rule::DanglingLink => "dangling-link",
             Rule::InvalidDate => "invalid-date",
             Rule::Wikilink => "wikilink",
-            Rule::GenericLinkText => "generic-link-text",
             Rule::SelfLink => "self-link",
             Rule::LooseFile => "loose-file",
         }
@@ -78,15 +76,12 @@ impl Vault {
                 if l.syntax == LinkSyntax::Wiki {
                     let suggestion = match &l.target {
                         LinkTarget::Note(to) => {
-                            let text = if l.generic_text.is_some() { self.note(to).map_or(to.as_str(), |t| &t.title) } else { &l.text };
+                            let text = if l.generic_text { self.note(to).map_or(to.as_str(), |t| &t.title) } else { &l.text };
                             format!("[{text}](./{})", to.filename())
                         }
                         LinkTarget::Dangling(t) | LinkTarget::File(t) => format!("[{}](./{t})", l.text),
                     };
                     add(Rule::Wikilink, Some(&n.id), &n.path, line, format!("wikilink; use {suggestion}"));
-                }
-                if matches!(l.generic_text, Some(GenericText::Filler | GenericText::Filename)) && l.syntax == LinkSyntax::Markdown && !matches!(l.target, LinkTarget::Dangling(_)) {
-                    add(Rule::GenericLinkText, Some(&n.id), &n.path, line, format!("[{}] says nothing; context: \"{}\"", l.text, l.context));
                 }
             }
         }

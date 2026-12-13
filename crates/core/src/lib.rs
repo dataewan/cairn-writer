@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub use graph::{DanglingLink, Edge, Graph, GraphNote};
-pub use links::{GenericText, Link, LinkSyntax, LinkTarget};
+pub use links::{Link, LinkSyntax, LinkTarget};
 pub use lint::{Finding, Rule, Severity};
 pub use note::{Note, NoteId};
 

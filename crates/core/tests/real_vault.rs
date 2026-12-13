@@ -1,5 +1,5 @@
 //! Smoke test against the real vault, which isn't committed:
-//! `CAIRN_VAULT=~/Desktop/zettelkasten cargo test -- --ignored`
+//! `ZETTELKASTENDIR=~/Desktop/zettelkasten cargo test -- --ignored`
 
 use std::time::Instant;
 
@@ -8,7 +8,7 @@ use cairn_core::Vault;
 #[test]
 #[ignore]
 fn loads_real_vault() {
-    let root = std::env::var("CAIRN_VAULT").expect("set CAIRN_VAULT");
+    let root = std::env::var("ZETTELKASTENDIR").expect("set ZETTELKASTENDIR");
     let start = Instant::now();
     let vault = Vault::load(root.as_ref()).unwrap();
     let elapsed = start.elapsed();

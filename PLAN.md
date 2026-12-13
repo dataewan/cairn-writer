@@ -65,7 +65,7 @@ Gives facts about the vault to you and to Claude:
 cairn new "title"           # creates YYYYMMDDHHMM-slug.md, prints the path
 cairn backlinks <note>
 cairn orphans               # notes with no links in or out
-cairn lint                  # dangling links, generic link text, malformed links
+cairn lint                  # dangling links, wikilinks, self-links, misnamed files
 cairn similar <note> [-n 10]   # embedding neighbours that aren't already linked
 cairn graph --json          # notes and edges, for scripts and Claude
 cairn mv <old> <new>        # rename and rewrite incoming links (rarely needed)
@@ -88,7 +88,7 @@ Embeddings:
 A `CLAUDE.md` in the vault describes the conventions: flat folder, filename format, links written as `[descriptive text](./id.md)`, notes kept short. Skills:
 
 - **`/new-note`** — creates a note with `cairn new` and suggests links to and from existing notes.
-- **`/connect [note|topic]`** — uses `cairn similar` to shortlist candidates, reads them, and proposes links with descriptive text. It can also suggest better text for generic `[here]` links.
+- **`/connect [note|topic]`** — uses `cairn similar` to shortlist candidates, reads them, and proposes links with descriptive text.
 - **`/research [topic]`** — looks at clusters, orphans and dangling links to suggest gaps, open questions and things to read.
 - **`/tidy`** — runs `cairn lint` and proposes fixes.
 

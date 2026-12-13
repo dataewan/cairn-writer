@@ -13,10 +13,6 @@ wikilink (Warning, 2)
   202001051300-feedback-loops.md:1  wikilink; use [stocks and flows](./202001021000-stocks-and-flows.md)
   202001051300-feedback-loops.md:1  wikilink; use [the overview](./202001010900-systems-thinking.md)
 
-generic-link-text (Info, 2)
-  202001021000-stocks-and-flows.md:3  [here] says nothing; context: "I think this connects to here."
-  202001031100-learning-organisation.md:3  [202001010900-systems-thinking.md] says nothing; context: "202001010900-systems-thinking.md"
-
 self-link (Info, 1)
   202001081600-self-reference.md:1  links to itself
 

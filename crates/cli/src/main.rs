@@ -10,8 +10,8 @@ use serde_json::json;
 #[derive(Parser)]
 #[command(name = "cairn", version)]
 struct Cli {
-    /// The vault folder. Defaults to $CAIRN_VAULT, then the current directory.
-    #[arg(long, global = true, env = "CAIRN_VAULT", default_value = ".")]
+    /// The vault folder. Defaults to $ZETTELKASTENDIR, then the current directory.
+    #[arg(long, global = true, env = "ZETTELKASTENDIR", default_value = ".")]
     vault: PathBuf,
     /// Print JSON instead of text.
     #[arg(long, global = true)]

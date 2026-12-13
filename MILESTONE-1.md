@@ -111,7 +111,7 @@ impl Vault {
 - is one of `here`, `this`, `that`, `link`, `see`, `this note`, `more`, or
 - equals the target's id, filename or slug, with `-` and spaces treated as the same.
 
-Each case is recorded as a kind: **filler** (empty or a filler word), **filename** (the target's id or filename) or **title** (the target's slug as words, e.g. `[breadth first](…breadth-first.md)`). All three use the context sentence as the edge label. Only filler and filename are reported by `lint`. Title-style links are your normal style and read fine; on the real vault this brings the rule from 263 findings to 68.
+Generic text isn't reported by `lint`: links that just name their target are fine. It only decides the edge label.
 
 **Privacy**
 - Use `ignore::gitignore::GitignoreBuilder` on the vault's `.gitignore`. Notes that match are marked `private = true`.
@@ -119,7 +119,7 @@ Each case is recorded as a kind: **filler** (empty or a filler word), **filename
 
 ## 5. Commands
 
-Every command takes `--vault <path>` (default: `$CAIRN_VAULT`, then the current directory) and `--json`.
+Every command takes `--vault <path>` (default: `$ZETTELKASTENDIR`, then the current directory) and `--json`.
 
 ```
 cairn backlinks <note>      # notes linking here, with the link text or context
@@ -138,7 +138,6 @@ Lint rules:
 | `dangling-link` | error | Link to a `.md` file that doesn't exist |
 | `invalid-date` | error | `202013451200-x.md` |
 | `wikilink` | warning | `[[id]]`, with the suggested Markdown link |
-| `generic-link-text` | info | `[here](./x.md)` or `[x.md](./x.md)`, with the context sentence shown |
 | `self-link` | info | A note links to itself |
 | `loose-file` | info | A `.md` file outside the naming pattern |
 
@@ -164,7 +163,7 @@ Lint rules:
   - a link to an image.
 - **Unit tests** in `core`: filename parsing, titles, link resolution, the generic-text check, context sentences.
 - **Snapshot tests** (`insta`): the `lint`, `orphans`, `backlinks` and `graph --json` output for the fixture vault.
-- **Real-vault smoke test,** `#[ignore]`d and run with `CAIRN_VAULT=~/Desktop/zettelkasten cargo test -- --ignored`. It checks that the vault loads, that there are 773 notes, that there are about 335 internal edges, that no private note appears in `graph --json`, and that loading takes under 200 ms. No real note content is committed.
+- **Real-vault smoke test,** `#[ignore]`d and run with `ZETTELKASTENDIR=~/Desktop/zettelkasten cargo test -- --ignored`. It checks that the vault loads, that there are 773 notes, that there are about 335 internal edges, that no private note appears in `graph --json`, and that loading takes under 200 ms. No real note content is committed.
 
 ## 7. Task order
 
@@ -176,7 +175,7 @@ Lint rules:
 6. `graph.rs`: backlinks, orphans, graph export.
 7. `lint.rs`.
 8. CLI commands with text and `--json` output; snapshot tests.
-9. Run against the real vault. Review the `lint` output with you and tune the rules (especially the generic-text list) until you agree with it.
+9. Run against the real vault. Review the `lint` output with you and tune the rules until you agree with it. (Outcome: `generic-link-text` was dropped from lint.)
 
 ## 8. Not in this milestone
 

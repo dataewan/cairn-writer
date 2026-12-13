@@ -44,22 +44,6 @@ expression: "json.replace(&vault.display().to_string(),\n\"<vault>\").replace(co
     "severity": "warning"
   },
   {
-    "line": 3,
-    "message": "[here] says nothing; context: \"I think this connects to here.\"",
-    "note": "202001021000-stocks-and-flows",
-    "path": "<vault>/202001021000-stocks-and-flows.md",
-    "rule": "generic-link-text",
-    "severity": "info"
-  },
-  {
-    "line": 3,
-    "message": "[202001010900-systems-thinking.md] says nothing; context: \"202001010900-systems-thinking.md\"",
-    "note": "202001031100-learning-organisation",
-    "path": "<vault>/202001031100-learning-organisation.md",
-    "rule": "generic-link-text",
-    "severity": "info"
-  },
-  {
     "line": 1,
     "message": "links to itself",
     "note": "202001081600-self-reference",
