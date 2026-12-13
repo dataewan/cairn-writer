@@ -8,7 +8,7 @@ Create a note for: $ARGUMENTS
 
 If that's empty, use the idea from the conversation. If there's no clear idea, ask for one.
 
-1. **Find related notes.** Pick 3–6 distinctive terms from the idea. Search with `rg -il '<term>' --glob '*.md'` (or the Grep tool), and look at likely matches with `cairn show <id>`. Read the most promising few. Aim for notes that genuinely connect, not ones that merely share a word.
+1. **Find related notes.** Run `cairn similar --text "<the idea in a sentence>" -n 10`, and search for 2–4 distinctive terms with `rg -il '<term>' --glob '*.md'` (or the Grep tool). Look at likely matches with `cairn show <id>`. Read the most promising few. Aim for notes that genuinely connect, not ones that merely share a word.
 2. **Create the note.** Run `cairn new <short title words>` and write the body into the path it prints.
    - Use only what the owner said. Don't add facts, examples or conclusions they didn't give.
    - Keep it short. No frontmatter, no title heading.

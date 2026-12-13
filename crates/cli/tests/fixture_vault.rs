@@ -116,3 +116,9 @@ fn new_note() {
     assert!(!run(&["new", "Boehm's curve", "--at", "202612131405"]).status.success(), "second create must fail");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn similar_explains_missing_ollama() {
+    let out = cairn("similar systems-thinking --ollama 127.0.0.1:9");
+    assert!(out.contains("can't reach Ollama"), "{out}");
+}

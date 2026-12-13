@@ -1,5 +1,6 @@
 //! Reads a flat folder of `YYYYMMDDHHMM-slug.md` notes into a link graph.
 
+pub mod embed;
 mod graph;
 mod links;
 mod lint;
@@ -25,6 +26,8 @@ pub enum Error {
     Exists(PathBuf),
     #[error("'{0}' has no letters or digits to make a filename from")]
     BadTitle(String),
+    #[error("{0}")]
+    Embed(String),
     #[error("no note matches '{0}'")]
     NotFound(String),
     #[error("'{query}' matches {} notes:\n  {}", matches.len(), matches.join("\n  "))]

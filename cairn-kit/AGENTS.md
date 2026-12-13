@@ -40,5 +40,7 @@ cairn backlinks <note>
 cairn orphans            # notes with no links in or out
 cairn lint               # dangling links, wikilinks, self-links, misnamed files
 cairn graph --json       # every note and link
+cairn similar <note>     # notes similar in meaning but not linked yet (local embeddings)
+cairn similar --text "…" # notes similar to a topic or idea
 cairn new <title words>  # create an empty note, prints its path
 ```

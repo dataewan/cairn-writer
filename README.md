@@ -22,7 +22,11 @@ cairn backlinks <note>      # notes that link to <note>
 cairn show <note>           # title, date, links and backlinks for one note
 cairn graph --json          # every note and link, for scripts and Claude
 cairn new <title words>     # create an empty YYYYMMDDHHMM-slug.md note, print its path
+cairn similar <note>        # notes similar in meaning that aren't linked to it yet
+cairn similar --text "…"    # notes similar to a topic or idea
 ```
+
+`similar` uses a local [Ollama](https://ollama.com) embedding model (`nomic-embed-text` by default; `ollama pull nomic-embed-text`). The first run embeds every note, which takes about 40 s for 800 notes. After that, only new or changed notes are embedded. Vectors are cached in `~/Library/Application Support/cairn/`. Set `CAIRN_EMBED_MODEL` or `OLLAMA_HOST` to change the model or server.
 
 `<note>` can be a filename, an id, or any fragment that matches a single note, e.g. `cairn show bigtable`.
 
@@ -35,7 +39,7 @@ Notes matched by the vault's `.gitignore` are private. They're marked 🔒 and l
 `cairn-kit/` holds the files to copy into the vault root:
 
 - `AGENTS.md`: the note conventions, editing rules and privacy rules, for any coding agent. Claude Code reads it directly (v2.1.277 or later).
-- `.claude/skills/`: the Claude Code skills `/new-note`, `/tidy` and `/research`.
+- `.claude/skills/`: the Claude Code skills `/new-note`, `/connect`, `/tidy` and `/research`.
 - `.claude/settings.json`: Claude Code permissions and the privacy hook.
 
 The settings register `cairn guard` as a hook. It runs before every file and shell tool call and blocks any that would read or change a gitignored (private) note, so `cairn` must be on your `PATH`.
@@ -53,5 +57,5 @@ Snapshots use [insta](https://insta.rs). After an intended output change, run `c
 
 - [x] Milestone 1: parser and `cairn` CLI ([MILESTONE-1.md](MILESTONE-1.md))
 - [x] Milestone 2: maintenance with Claude Code (`cairn new`, privacy hook, skills)
-- [ ] Milestone 3: embeddings and `cairn similar`
+- [x] Milestone 3: embeddings, `cairn similar` and `/connect`
 - [ ] Milestones 4–6: the desk

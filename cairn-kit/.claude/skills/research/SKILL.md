@@ -10,7 +10,7 @@ Suggest research directions for: $ARGUMENTS
 If no topic is given, look across the whole vault.
 
 1. **Gather the area.**
-   - With a topic: find notes about it with `rg -il` on a few related terms and `cairn show`; follow their links and backlinks one step out. Read the notes that matter.
+   - With a topic: find notes about it with `cairn similar --text "<topic>" -n 15`, `rg -il` on a few related terms, and `cairn show`; follow their links and backlinks one step out. Read the notes that matter.
    - Without a topic: use `cairn graph --json` to find the most-linked notes and the densest clusters, and `cairn orphans` for isolated ones. Look at recent notes (`ls -t | head -40`) for what the owner is currently thinking about.
 2. **Look for:**
    - **Open questions**: lines ending in `?`, `TODO`, "not sure", "need to find out".

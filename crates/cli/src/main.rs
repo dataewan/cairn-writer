@@ -45,6 +45,31 @@ enum Command {
         #[arg(long, value_parser = parse_stamp)]
         at: Option<jiff::civil::DateTime>,
     },
+    /// Notes similar in meaning to a note (or to --text) that aren't linked to it yet.
+    /// Uses a local Ollama embedding model; the first run embeds every note.
+    Similar {
+        /// The note to compare against.
+        #[arg(required_unless_present = "text", conflicts_with = "text")]
+        note: Option<String>,
+        /// Compare against this text instead, e.g. a topic or a new idea.
+        #[arg(long)]
+        text: Option<String>,
+        /// How many notes to list.
+        #[arg(short, default_value_t = 10)]
+        n: usize,
+        /// Include notes already linked to or from the note.
+        #[arg(long)]
+        include_linked: bool,
+        /// Include private (gitignored) notes.
+        #[arg(long)]
+        include_private: bool,
+        /// Ollama embedding model.
+        #[arg(long, env = "CAIRN_EMBED_MODEL", default_value = cairn_core::embed::DEFAULT_MODEL)]
+        model: String,
+        /// Ollama address.
+        #[arg(long, env = "OLLAMA_HOST", default_value = cairn_core::embed::DEFAULT_OLLAMA)]
+        ollama: String,
+    },
     /// Claude Code PreToolUse hook: reads the hook's JSON on stdin and blocks any tool
     /// call that would read or change a private (gitignored) file in the vault.
     Guard,
@@ -91,6 +116,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Graph { include_private } => graph(&vault, include_private, cli.json),
         Command::Show { note } => show(&vault, &note, cli.json)?,
+        Command::Similar { note, text, n, include_linked, include_private, model, ollama } => {
+            similar(&vault, note.as_deref(), text.as_deref(), n, include_linked, include_private, &model, &ollama, cli.json)?
+        }
         Command::Guard | Command::New { .. } => unreachable!(),
     };
     print!("{out}");
@@ -203,6 +231,68 @@ fn show(vault: &Vault, query: &str, as_json: bool) -> Result<String> {
     out += &format!("\nbacklinks ({})\n", backlinks.len());
     for (from, l) in backlinks {
         out += &format!("  {}{}:{}  {}\n", from.id, lock(from), l.line, l.label());
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn similar(
+    vault: &Vault,
+    note: Option<&str>,
+    text: Option<&str>,
+    n: usize,
+    include_linked: bool,
+    include_private: bool,
+    model: &str,
+    ollama: &str,
+    as_json: bool,
+) -> Result<String> {
+    use std::io::{IsTerminal, Write};
+
+    use cairn_core::embed::{Cache, Embeddings, Ollama};
+
+    let embedder = Ollama::new(ollama, model);
+    let mut cache = Cache::open(std::env::var_os("CAIRN_CACHE_DIR").as_deref().map(std::path::Path::new), model)?;
+    let tty = std::io::stderr().is_terminal();
+    let embeddings = Embeddings::build(vault, &embedder, &mut cache, |done, total| {
+        if tty {
+            eprint!("\rembedding {done}/{total} notes with {model}…");
+            if done == total {
+                eprintln!();
+            }
+            let _ = std::io::stderr().flush();
+        } else if done == 0 {
+            eprintln!("embedding {total} notes with {model}…");
+        }
+    })?;
+    let hidden = |n: &Note| n.private && !include_private;
+
+    let (about, results) = match (note, text) {
+        (Some(q), _) => {
+            let target = vault.resolve(q)?;
+            if hidden(target) {
+                anyhow::bail!("{} is private; pass --include-private to use it", target.id);
+            }
+            let mut linked: std::collections::HashSet<&cairn_core::NoteId> =
+                vault.backlinks(&target.id).into_iter().map(|(from, _)| &from.id).collect();
+            linked.extend(target.links.iter().filter_map(|l| match &l.target {
+                LinkTarget::Note(id) => Some(id),
+                _ => None,
+            }));
+            let results = embeddings.similar_to(vault, &target.id, n, |c| hidden(c) || (!include_linked && linked.contains(&c.id)));
+            (target.id.to_string(), results)
+        }
+        (None, Some(t)) => (format!("\"{t}\""), embeddings.similar_to_text(vault, &embedder, t, n, hidden)?),
+        (None, None) => unreachable!("clap requires one"),
+    };
+
+    if as_json {
+        let items: Vec<_> = results.iter().map(|s| json!({ "id": s.note.id, "title": s.note.title, "score": (s.score * 1000.0).round() / 1000.0 })).collect();
+        return Ok(pretty(json!(items)));
+    }
+    let mut out = format!("most similar to {about}{}\n", if note.is_some() && !include_linked { " (not already linked)" } else { "" });
+    for s in results {
+        out += &format!("  {:.2}  {}{}\n", s.score, s.note.id, lock(s.note));
     }
     Ok(out)
 }
