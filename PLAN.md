@@ -52,7 +52,7 @@ Link extraction rules (`pulldown-cmark`, which skips code blocks):
 - Decode `%20`. Drop `#anchor`.
 - Ignore `http(s):`, `mailto:` and links to images. Images can be shown on cards later.
 - Record a link to a missing file as **dangling**.
-- **Edge label:** use the link text, unless it's generic ("here", "this", "link", one word, or the slug itself). In that case use `context`.
+- **Edge label:** use the link text, unless it's generic ("here", "this", "link", empty, or the target's id, filename or slug). In that case use `context`.
 - A link from a shared note to a private note becomes an edge, but the private note's text is never used in labels or prompts.
 - Files that don't match `YYYYMMDDHHMM-*.md` (e.g. `TODO.md`) are listed but are not part of the graph.
 
