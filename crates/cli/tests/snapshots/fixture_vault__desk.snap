@@ -1,0 +1,25 @@
+---
+source: crates/cli/tests/fixture_vault.rs
+expression: "cairn(\"desk systems\")"
+---
+   1  # Thinking in systems
+   3  ## What a system is
+   4     [Systems thinking]
+   5     [stocks and flows]
+   7     ¶ A system is more than its parts: what matters is how stocks 
+   9  ### Loops
+  10      [feedback loops]
+  12  ## Systems and people
+  13     [learning organisation]
+  14     [Personal mastery]
+  15     [private client] 🔒
+  16     [missing: ../202001019999-deleted.md]
+  18     ¶ Teams that learn are systems that change their own rules.
+
+links between cards (6)
+  4 → 5  Feedback loops matter more than parts, see stocks and flows.
+  10 → 4  the overview
+  4 → 13  learning organisations
+  10 → 5  Also 202001021000-stocks-and-flows and the overview.
+  15 → 5  stocks
+  13 → 14  see Personal-Mastery

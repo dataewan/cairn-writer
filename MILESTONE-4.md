@@ -44,13 +44,12 @@ Every item records its line number, so the app can open Neovim at that exact spo
 ## 3. Architecture
 
 ```
-crates/
-  core/src/desk.rs        # Desk::parse(text, &Vault) -> Desk { title, items, arcs }
-  desk/                   # Tauri v2 app (Rust side)
+crates/core/src/desk.rs   # Desk::parse(text, &Vault) -> Desk { title, items, arcs }
+desk/                     # Vite + React + TypeScript (Tauri's standard layout)
+  src-tauri/              # Tauri v2 app (Rust side)
     src/main.rs           # state, commands, file watcher
     src/nvim.rs           # the desk's own Neovim in a Ghostty window
     tauri.conf.json
-desk-ui/                  # Vite + React + TypeScript
   src/
     App.tsx               # three-pane layout
     Sidebar.tsx           # desk picker, note search
@@ -108,7 +107,7 @@ An app launched from Finder doesn't see shell variables like `$ZETTELKASTENDIR`.
 ## 7. Task order
 
 1. `desk.rs` parser and arcs, `Note::excerpt`, and `cairn desk <name>` (with `--json`); tests and the fixture desk.
-2. Scaffold Tauri v2 and Vite + React (`desk-ui/`); add `crates/desk` to the workspace; `pnpm tauri dev` opens an empty window.
+2. Scaffold Tauri v2 and Vite + React (`desk/`); add `desk/src-tauri` to the workspace; `pnpm tauri dev` opens an empty window.
 3. Commands, and the vault-path lookup with the first-run picker.
 4. Sidebar: desk list, note list with search.
 5. Desk column: headings, cards (collapsible), prose stubs, private and missing states.

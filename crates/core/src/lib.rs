@@ -1,5 +1,6 @@
 //! Reads a flat folder of `YYYYMMDDHHMM-slug.md` notes into a link graph.
 
+pub mod desk;
 pub mod embed;
 mod graph;
 mod links;
@@ -82,6 +83,7 @@ impl Vault {
             let body = std::fs::read_to_string(&path).map_err(io(&path))?;
             let note = Note {
                 title: note::title(&id, &body),
+                excerpt: note::excerpt(&body),
                 links: links::extract(&body, &resolver),
                 private: privacy.is_private(path.file_name().map_or(path.as_ref(), Path::new)),
                 id: id.clone(),
@@ -119,6 +121,11 @@ impl Vault {
 
     pub fn note(&self, id: &NoteId) -> Option<&Note> {
         self.notes.get(id)
+    }
+
+    /// The note whose id (filename without `.md`) is exactly `name`.
+    pub fn note_by_name(&self, name: &str) -> Option<&Note> {
+        self.notes.get(name)
     }
 
     /// Finds a note by id, filename, path, or a fragment matching exactly one id.

@@ -122,3 +122,8 @@ fn similar_explains_missing_ollama() {
     let out = cairn("similar systems-thinking --ollama 127.0.0.1:9");
     assert!(out.contains("can't reach Ollama"), "{out}");
 }
+
+#[test]
+fn desk() {
+    insta::assert_snapshot!(cairn("desk systems"));
+}

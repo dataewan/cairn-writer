@@ -44,6 +44,19 @@ Notes matched by the vault's `.gitignore` are private. They're marked 🔒 and l
 
 The settings register `cairn guard` as a hook. It runs before every file and shell tool call and blocks any that would read or change a gitignored (private) note, so `cairn` must be on your `PATH`.
 
+## The desk
+
+A desk app for turning notes into writing. A desk is a Markdown file in the vault's `desks/` folder: headings make the outline, `<!-- note: ../202006100416-some-note.md -->` lines place note cards, and everything else is the draft. See [MILESTONE-4.md](MILESTONE-4.md) for the format.
+
+```sh
+cd desk
+pnpm install
+pnpm tauri dev      # run in development
+pnpm tauri build    # build Cairn Desk.app
+```
+
+Clicking a card or a paragraph opens it in the desk's own Neovim, in a Ghostty window (Ghostty 1.4+). The desk updates live as you edit notes and desk files.
+
 ## Development
 
 ```sh
@@ -58,4 +71,5 @@ Snapshots use [insta](https://insta.rs). After an intended output change, run `c
 - [x] Milestone 1: parser and `cairn` CLI ([MILESTONE-1.md](MILESTONE-1.md))
 - [x] Milestone 2: maintenance with Claude Code (`cairn new`, privacy hook, skills)
 - [x] Milestone 3: embeddings, `cairn similar` and `/connect`
-- [ ] Milestones 4–6: the desk
+- [x] Milestone 4: the desk, read-only
+- [ ] Milestones 5–6: arranging the desk, generating prose, suggestions

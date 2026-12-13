@@ -44,6 +44,8 @@ pub struct Note {
     /// `None` when the timestamp in the filename isn't a real date.
     pub created: Option<DateTime>,
     pub title: String,
+    /// The start of the note as plain text, for previews.
+    pub excerpt: String,
     pub path: PathBuf,
     pub private: bool,
     pub links: Vec<Link>,
@@ -69,6 +71,37 @@ pub fn title(id: &NoteId, body: &str) -> String {
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| id.slug().replace('-', " "))
+}
+
+const EXCERPT_CHARS: usize = 200;
+
+/// The first `EXCERPT_CHARS` characters of the note as plain text, without a leading
+/// `# ` title heading.
+pub fn excerpt(body: &str) -> String {
+    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+    let mut text = String::new();
+    let mut in_title = false;
+    for event in Parser::new(body) {
+        match event {
+            Event::Start(Tag::Heading { level: pulldown_cmark::HeadingLevel::H1, .. }) if text.is_empty() => in_title = true,
+            Event::End(TagEnd::Heading(_)) if in_title => in_title = false,
+            Event::Text(t) | Event::Code(t) if !in_title => text.push_str(&t),
+            Event::SoftBreak
+            | Event::HardBreak
+            | Event::End(TagEnd::Paragraph | TagEnd::Item | TagEnd::Heading(_) | TagEnd::CodeBlock | TagEnd::TableCell) => text.push(' '),
+            _ => {}
+        }
+        if text.len() > EXCERPT_CHARS * 4 {
+            break;
+        }
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let joined = words.join(" ");
+    if joined.chars().count() <= EXCERPT_CHARS {
+        return joined;
+    }
+    let cut: String = joined.chars().take(EXCERPT_CHARS).collect();
+    format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head))
 }
 
 /// Lowercase ASCII words joined by `-`: `"Boehm's Curve!"` → `boehms-curve`.
@@ -107,6 +140,13 @@ mod tests {
         for name in ["TODO.md", "202006100416.md", "202006100416-.md", "20200610041-x.md", "202006100416-x.txt", "202006100416_x.md"] {
             assert!(parse_filename(name).is_none(), "{name}");
         }
+    }
+
+    #[test]
+    fn excerpts() {
+        assert_eq!(excerpt("# Title\n\nSome *text* with a [link](x.md).\n\n- one\n- two"), "Some text with a link. one two");
+        let long = excerpt(&"word ".repeat(100));
+        assert!(long.ends_with("word…") && long.chars().count() <= EXCERPT_CHARS + 1);
     }
 
     #[test]
