@@ -1,201 +1,185 @@
+# Plan: cairn-writer
+
+An editing desk for a maintained Zettelkasten, plus AI-assisted maintenance.
+
+## 1. Principles
+
+- **The vault stays exactly as it is.** It is one flat folder of Markdown notes in Git (`~/Desktop/zettelkasten`), edited in Neovim. Nothing in this project requires changing how notes are written.
+- **Build only what doesn't exist.** Neovim is the editor, Git is the version control and the review step, and Claude Code does maintenance. The one app is the **desk**: an outline where notes are arranged under headings and turned into writing.
+- **The desk never edits notes behind your back.** It reads notes and writes only desk files (`desks/*.md`). Every change to a note is either made by you in Neovim or proposed as a Git diff that you accept.
+- **`.gitignore` marks a note as private.** Ignored notes stay on the machine. They appear locally in the CLI and on the desk, with a lock, but are never sent to a model (see §4).
+- **No database.** Notes are re-parsed in memory on startup and on change. The only cached derived data is embeddings, stored in a file keyed by content hash.
+
+## 2. The vault as it is today
+
+Surveyed on 2026-12-13:
+
+| | |
+|---|---|
+| Notes | 774 `.md` files, about 193k words (around 250 words each) |
+| Filenames | `YYYYMMDDHHMM-slug.md`, e.g. `202006100416-realtime-personalisation-bigtable.md` |
+| Other files | Images (png/jpg/svg), a `.pptx`, a `.log`, `TODO.md` |
+| Links | About 335 internal Markdown links, found in only 127 notes. Most notes have no links. |
+| Link text | Usually descriptive. Sometimes sparse (`[here](./…)`) or just the slug. |
+| Git | Already a repo. `.gitignore` already excludes one note (`202612011041-luke.md`) and `.constellate/`. |
+
+Consequences:
+- **Finding connections is the most valuable maintenance job**, because roughly 650 notes are islands.
+- The full vault (about 250k tokens) is too big to hand to a model in one go. Finding connections across it needs embeddings to shortlist candidates; a model then judges the shortlist.
+- The link parser has to tolerate real-world quirks (see §3).
+
+## 3. Note model (parsed, never required)
+
+```
+Note {
+  id:       "202006100416-realtime-personalisation-bigtable"  // filename stem
+  created:  2020-06-10T04:16                                   // from the filename
+  title:    first `# heading`, else slug → words
+  private:  matched by .gitignore
+  body:     raw markdown
+  links:    [Link]
+}
+Link {
+  target:   note id (or dangling)
+  text:     link text
+  context:  the sentence containing the link
+}
+```
+
+Link extraction rules (`pulldown-cmark`, which skips code blocks):
+- An internal link is a relative link to a `.md` file. `./x.md` and `x.md` are equivalent because the folder is flat.
+- Trim whitespace inside the parentheses: about 85 existing links have stray spaces, like `( 2020…md )`.
+- Decode `%20`. Drop `#anchor`.
+- Ignore `http(s):`, `mailto:` and links to images. Images can be shown on cards later.
+- Record a link to a missing file as **dangling**.
+- **Edge label:** use the link text, unless it's generic ("here", "this", "link", one word, or the slug itself). In that case use `context`.
+- A link from a shared note to a private note becomes an edge, but the private note's text is never used in labels or prompts.
+- Files that don't match `YYYYMMDDHHMM-*.md` (e.g. `TODO.md`) are listed but are not part of the graph.
+
+## 4. Components
+
+### A. `cairn` CLI (Rust, in a `core` crate shared with the desk)
+Gives facts about the vault to you and to Claude:
+
+```
+cairn new "title"           # creates YYYYMMDDHHMM-slug.md, prints the path
+cairn backlinks <note>
+cairn orphans               # notes with no links in or out
+cairn lint                  # dangling links, generic link text, malformed links
+cairn similar <note> [-n 10]   # embedding neighbours that aren't already linked
+cairn graph --json          # notes and edges, for scripts and Claude
+cairn mv <old> <new>        # rename and rewrite incoming links (rarely needed)
+cairn guard                 # Claude Code hook: blocks reads of gitignored files (see Privacy)
+```
+
+Privacy (the rules are enforced in `core`, so the CLI and the desk behave the same):
+- `.gitignore` is read with the `ignore` crate, the same matcher ripgrep uses.
+- Anything that feeds a model leaves private notes out: `graph --json`, `similar` output, and desk generation prompts. A `--include-private` flag exists for local-only uses.
+- Private notes are still embedded, because the embedding model runs locally.
+- **Claude Code is guarded live, with nothing to keep in sync.** The vault's `.claude/settings.json` registers `cairn guard` once as a `PreToolUse` hook on `Read`, `Edit`, `Grep` and `Glob`. On every call, the hook checks the target path against the current `.gitignore` and blocks the call if the path matches. Editing `.gitignore` takes effect immediately. There are no generated rules that can go stale.
+- The hook can't reliably police `Bash` commands like `cat private.md`. In milestone 2, check whether Claude Code's sandbox can enforce the same paths for Bash, or deny `Bash(cat:*)` and similar in the vault.
+
+Embeddings:
+- Computed per note.
+- Cached in `~/Library/Application Support/cairn/embeddings.bin`, keyed by content hash and model id.
+- Use a local model (Ollama `nomic-embed-text`) so note contents don't leave the machine for indexing.
+
+### B. Maintenance through Claude Code
+A `CLAUDE.md` in the vault describes the conventions: flat folder, filename format, links written as `[descriptive text](./id.md)`, notes kept short. Skills:
+
+- **`/new-note`** — creates a note with `cairn new` and suggests links to and from existing notes.
+- **`/connect [note|topic]`** — uses `cairn similar` to shortlist candidates, reads them, and proposes links with descriptive text. It can also suggest better text for generic `[here]` links.
+- **`/research [topic]`** — looks at clusters, orphans and dangling links to suggest gaps, open questions and things to read.
+- **`/tidy`** — runs `cairn lint` and proposes fixes.
+
+All edits arrive as uncommitted changes. You review them with `git diff` or in Neovim, then commit or discard.
+
+### C. The desk (Tauri v2 + Rust + TypeScript)
+
+The desk is a **single top-to-bottom column**: an outline of headings with note cards placed among them. There's no 2D canvas. A card's position is simply its place in the outline, so the desk file stores everything and nothing else needs saving.
+
+```
+┌──────────────┬──────────────────────────────────┬────────────────┐
+│ Vault        │ Desk (one column)              ╭╮│ Draft          │
+│ search /     │ # Attention essay              ││ │ preview of the │
+│ filter /     │ ## The problem                 ││ │ desk file;     │
+│ suggested    │   [card] attention residue ────╯│ │ click → nvim   │
+│              │   [card] context switching ──╮  │ │                │
+│              │   ¶ prose…                   │  │ │                │
+│              │ ### A subtopic               │  │ │                │
+│              │   [card] nelson funnel ──────╯  │ │                │
+│              │ ## Why it matters               │ │                │
+└──────────────┴─────────────────────────────────┴─┴────────────────┘
+                          link arcs in the margin ↑
+```
+
+Each desk is one Markdown file, `desks/<name>.md`, in a `desks/` subfolder of the vault. Each card is a comment line at its position in the heading hierarchy:
+
 ```markdown
-# Implementation Plan: Markdown-Backed Writing & Research Assistant
+# Attention essay
 
-## 1. System Vision & Core Principles
-A macOS-native, local-first writing and research application built with **Rust + Tauri v2** and a **TypeScript (React/Svelte + CodeMirror 6)** frontend.
+## The problem
+<!-- note: ../202011020900-attention-residue.md -->
+<!-- note: ../202010150800-context-switching.md -->
 
-- **Plain-Text Source of Truth:** All notes, references, and chapters live as standard `.md` files on disk so they can be edited in any external editor (Neovim, VS Code, Obsidian) at any time.
-- **Derived, Rebuildable Index:** An embedded SQLite database (with FTS5 and `sqlite-vec`) caches full-text search, embeddings, and graph topology. It can be wiped and rebuilt from the Markdown directory in milliseconds.
-- **Version-Controlled Structure:** Both prose and graph links (`[[wiki-links]]`, typed edges, chapter manifests) are stored inside Markdown/YAML and versioned automatically via Git (`git2`), with optional remote push and cloud DB replication.
-- **Graph-Grounded AI & Extensibility:** An integrated LLM router (local Ollama/LM Studio + cloud APIs) and Model Context Protocol (MCP) client/server assemble multi-hop graph context for drafting, rewriting, and synthesis.
+Draft prose for this section...
 
----
+### A subtopic
+<!-- note: ../202104110932-nelson-funnel.md -->
 
-## 2. File & Graph Data Schema
-
-### A. Atomic Notes & References (`notes/*.md`, `references/*.md`)
-Every Markdown file includes YAML frontmatter with an immutable ULID so renaming files never breaks links.
-
-```yaml
----
-id: 01JFA9X2K8M4P7Q1R3S5T6V8W0
-title: "Local-First Software Architecture"
-type: reference # note | reference | chapter
-tags: [architecture, local-first, sync]
-created: 2026-12-13T09:00:00Z
-updated: 2026-12-13T10:15:00Z
-# Optional bibliographic fields for type: reference
-source_url: "[https://www.inkandswitch.com/local-first/](https://www.inkandswitch.com/local-first/)"
-authors: ["Martin Kleppmann", "Adam Wiggins"]
-year: 2019
-# Optional explicit typed edges (in addition to inline [[wiki-links]])
-links:
-  - target: 01JFA9X9B2C3D4E5F6G7H8J9K0
-    rel: supports
----
-
-Body prose with inline links like [[01JFA9X9B2C3D4E5F6G7H8J9K0|CRDTs]] or citation callouts `[@kleppmann2019]`.
-
+...
 ```
 
-### B. Long-Form Manuscripts & Chapters (`projects/<project-slug>/manifest.yaml`)
+**Structure**
+- **Everything is read from the file.** Headings at any level (`#`–`####`) form the hierarchy. Each `<!-- note: … -->` line is a card, and its position among the headings and paragraphs is its position on the desk.
+- **Desk actions are text edits to that file.**
+  - Dragging a card moves its line.
+  - Dragging a heading moves its whole subtree: subheadings, cards and prose.
+  - Indenting or outdenting a heading changes its level.
+  - You can also add or rename a heading, drop a note from the sidebar to insert a card line, or insert generated prose.
+- **Drag and drop uses a sortable list, not a graph library** (e.g. dnd-kit). Moves are limited to valid positions within the hierarchy.
 
-Chapters are standard `.md` files ordered declaratively via a project manifest rather than brittle filename prefixes.
+**Display**
+- **Cards** show a note's title, date and the start of its text, and can be collapsed to one line. Clicking a card opens the note in your running Neovim (`nvim --server $SOCK --remote <path>`).
+- **Links between cards are drawn as arcs in the margin.** They use the existing links, labelled as described in §3, and give a sense of how far apart related material sits in the outline.
+- **The sidebar shows the vault**, with a *Suggested* group: notes that cards on the desk link to (or are linked from) but that aren't on the desk yet, plus `cairn similar` neighbours. Drag one in to place it.
+- **The draft pane is a rendered preview.** Neovim is the only prose editor; clicking a paragraph opens the desk file in Neovim at that line.
 
-```yaml
-title: "Designing Resilient Knowledge Tools"
-chapters:
-  - id: ch-01
-    title: "Why Plain Text Endures"
-    file: chapters/01-plain-text.md
-    status: drafting
-  - id: ch-02
-    title: "Graphs Over Folders"
-    file: chapters/02-graphs.md
-    status: outline
+**Writing and safety**
+- **Generation** writes prose for a section from the cards in it, including those in its subsections, and inserts it after them. Private notes are greyed out and skipped.
+- **Accepting a suggested link** between two cards asks Claude to write the link into the note, which appears as a Git diff.
+- **The desk file has two writers, so writes are careful.** Before every write, the desk re-reads the file and applies its change as a small edit to the current text, never as a rewrite of the whole file. If the target section changed since the desk last read it, the desk reloads instead of writing. Neovim with `autoread` picks up the desk's edits.
+- **Live updates:** a file watcher re-parses changed notes and the open desk file.
 
-```
+## 5. Not in scope
 
----
+- An in-app note editor (Neovim does this).
+- A SQLite/FTS index (in-memory parsing plus ripgrep is enough at this size).
+- ULIDs or required frontmatter.
+- An LLM router or MCP client.
 
-## 3. Repository & Workspace Architecture
+## 6. Milestones
 
-```text
-folio/
-├── Cargo.toml                      # Workspace root
-├── crates/
-│   ├── core/                       # Pure Rust library (reusable by Tauri GUI, CLI, or MCP server)
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs
-│   │       ├── schema.rs           # Frontmatter, Node, Edge, and Manifest structs
-│   │       ├── parser.rs           # gray_matter + pulldown-cmark link/citation extractor
-│   │       ├── graph.rs            # petgraph DiGraph + N-hop context traversal
-│   │       ├── store.rs            # SQLite (rusqlite + FTS5 + sqlite-vec) + sync hooks
-│   │       ├── watcher.rs          # notify + notify-debouncer-mini file watcher
-│   │       ├── vcs.rs              # git2 stage, commit, diff, branch, push/pull
-│   │       └── integrations/
-│   │           ├── mod.rs
-│   │           ├── llm.rs          # Unified streaming trait (Ollama, OpenAI, Anthropic)
-│   │           ├── mcp_client.rs   # rmcp client for external DBs, Zotero, web tools
-│   │           └── cloud_sync.rs   # Optional Turso (libsql) / Postgres metadata mirror
-│   └── tauri-app/                  # macOS desktop wrapper
-│       ├── Cargo.toml
-│       ├── tauri.conf.json         # Overlay titlebar, vibrancy, bundle config
-│       ├── capabilities/default.json
-│       └── src/
-│           ├── main.rs
-│           └── commands.rs         # #[tauri::command] IPC bridge + event emitters
-└── ui/                             # TypeScript frontend (React + Vite + Tailwind)
-    ├── package.json
-    └── src/
-        ├── lib/ipc.ts              # Typed Tauri invoke/listen wrappers
-        ├── components/
-        │   ├── Sidebar.tsx         # Chapters, vault tree, tags, Git status
-        │   ├── Editor.tsx          # CodeMirror 6 (wiki-link autocomplete, citations, live preview)
-        │   ├── SearchModal.tsx     # Cmd+K hybrid FTS5 + semantic vector search
-        │   ├── GraphPanel.tsx      # Interactive local/global node-link view
-        │   └── AgentDrawer.tsx     # Context inspector, model selector, diff review
-        └── App.tsx
+1. **`core` + `cairn` CLI.** Parser with the link rules above, tested against the real vault, plus `backlinks`, `orphans`, `lint` and `graph --json`. *Done when* `cairn lint` on the real vault produces a list you agree with.
+2. **Maintenance.** Vault `CLAUDE.md`, the `cairn guard` hook, `cairn new` and the `/new-note`, `/tidy` and `/research` skills.
+3. **Embeddings.** `cairn similar` and the `/connect` skill. *Done when* a `/connect` pass over 20 orphan notes yields links you'd actually keep.
+4. **Desk, read-only.** Tauri shell: vault sidebar, desk file rendered as an outline with cards, link arcs, open-in-Neovim, live reload.
+5. **Desk, writing.** Drag and drop of cards and headings, written back as small edits; draft preview with click-to-Neovim; generation per section.
+6. **Desk, suggestions.** Suggested group in the sidebar, and accepting suggested links.
 
-```
+Milestones 1–3 are useful on their own, before any UI exists.
 
----
+## 7. Output formats (later)
 
-## 4. Phased Implementation Roadmap
+Drafts will eventually be compiled into polished layouts, probably long-form documents and possibly presentations. The target layout isn't decided yet, so for now:
+- Desk files stay plain CommonMark: headings, paragraphs, images, links. They contain no syntax tied to a particular format.
+- The `note:` lines are HTML comments, so Pandoc and similar tools leave them out of the output.
+- A presentation is just another desk file built the same way (e.g. `desks/attention-talk.md`), where sections become slides.
+- Likely tools when the time comes: Pandoc or Typst for long-form documents, and Marp or Slidev for presentations. All of them take Markdown, so nothing built now needs redoing.
 
-### Phase 1: Core Engine & Local Storage (Days 1–3)
+## 8. Decisions
 
-**Goal:** Parse a folder of Markdown files into an in-memory graph and SQLite FTS5 index, reacting live to external editor saves.
-
-1. Initialize Cargo workspace (`crates/core`, `crates/tauri-app`) and Vite/TypeScript frontend (`ui/`).
-2. Implement `schema.rs` and `parser.rs` using `gray_matter` and `pulldown-cmark` to extract YAML frontmatter, `[[id|alias]]` links, and `[@cite]` references.
-3. Build `store.rs` with `rusqlite` (bundled SQLite):
-* Tables: `nodes`, `edges`, `chapters`, `nodes_fts` (FTS5 virtual table).
-* Implement idempotent `upsert_file(path)` and `delete_file(path)` transactions.
-
-
-4. Build `graph.rs` using `petgraph::graphmap::DiGraphMap` to compute backlinks, forward links, orphans, and N-hop subgraphs.
-5. Implement `watcher.rs` with `notify-debouncer-mini` (300ms debounce) to watch the vault directory, update SQLite + `petgraph`, and broadcast change events.
-6. **Milestone Check:** Write integration tests verifying that creating/editing/renaming `.md` files on disk updates SQLite FTS5 and `petgraph` edges accurately.
-
-### Phase 2: Tauri v2 Shell & Native macOS Editor (Days 4–7)
-
-**Goal:** A polished macOS window with simultaneous editing support (in-app CodeMirror 6 + external editor) and instant search.
-
-1. Configure `tauri.conf.json` for macOS native polish (`"titleBarStyle": "Overlay"`, `"hiddenTitle": true`) and apply `window-vibrancy` to the sidebar.
-2. Expose core commands in `commands.rs`: `get_tree`, `read_node`, `save_node`, `search_notes`, `get_local_graph`, and emit `vault:file-changed` events to the UI.
-3. Build the 3-pane layout in `ui/`:
-* **Left:** Project/chapter tree and quick filters.
-* **Center:** **CodeMirror 6** editor with Markdown syntax highlighting, custom `[[` wiki-link autocomplete dropdown, and conflict-safe external reload detection (comparing content hash/mtime before overwriting buffer).
-* **Right:** Contextual inspector showing backlinks, outgoing references, and metadata.
-
-
-4. Build `Cmd+K` `SearchModal.tsx` querying SQLite FTS5 with instant snippet previews and "Insert Link / Transclude" actions.
-5. **Milestone Check:** Open a note in both the app and Neovim; save in Neovim and watch the app update seamlessly without cursor jumps or data loss.
-
-### Phase 3: Persistent Git Versioning & Cloud Backup (Days 8–10)
-
-**Goal:** Automatic, human-readable version history of both writing and graph structure, backed up to a remote repository or cloud DB.
-
-1. Implement `vcs.rs` using `git2`:
-* Auto-initialize a Git repo in the vault if none exists.
-* Background debounced auto-commits (e.g., every 5 minutes of inactivity or manual `Cmd+S` snapshot) with descriptive messages (`chore(vault): update 3 notes`).
-* Expose `get_history(file_path)`, `get_diff(commit_a, commit_b)`, and `sync_remote()` (pull/rebase + push using macOS Keychain credentials via `keyring`).
-
-
-2. Add a History/Diff drawer in the UI so you can inspect past versions of any note or chapter and restore sections.
-3. *(Optional Cloud DB Mirror)* Add `cloud_sync.rs` using `libsql` (Turso) or `sqlx` (Postgres) to replicate the derived node/edge index and embeddings across machines while keeping Git as the canonical prose sync.
-4. **Milestone Check:** Edit links and chapters, inspect the Git commit diff showing exact structural edge changes, and verify push to a private GitHub/GitLab remote.
-
-### Phase 4: Semantic Search & Interactive Graph View (Days 11–13)
-
-**Goal:** Discover non-obvious connections across research notes and visualize chapter/note topology.
-
-1. Integrate `sqlite-vec` into `store.rs` and add an embedding worker (supporting local Ollama `nomic-embed-text` or OpenAI `text-embedding-3-small`).
-2. Upgrade `SearchModal.tsx` to hybrid search (combining FTS5 BM25 rank + cosine similarity via Reciprocal Rank Fusion).
-3. Build `GraphPanel.tsx` using React Flow or D3 force-directed graph:
-* Toggle between **Local Neighborhood** (1–2 hops from active note) and **Full Vault / Project Graph**.
-* Filter by node `type` (`note`, `reference`, `chapter`) and click nodes to open or link them.
-
-
-4. **Milestone Check:** Query a concept without using exact keywords and pull semantically related research notes into an active chapter.
-
-### Phase 5: Graph-Aware AI Agent & MCP Integrations (Days 14–18)
-
-**Goal:** Pass selected notes, linked references, and chapter outlines into local or cloud LLMs to draft, rewrite, and synthesize content safely.
-
-1. Implement `integrations/llm.rs` with a unified `LlmProvider` trait supporting streaming SSE responses from:
-* Local endpoints (`Ollama`, `LM Studio` via OpenAI-compatible API).
-* Cloud APIs (`Anthropic`, `OpenAI`, `OpenRouter`) with API keys stored securely in macOS Keychain (`keyring`).
-
-
-2. Build the **Graph Context Assembler** in `core`:
-* Given a target chapter/note and selected seed nodes, traverse 1–2 hops in `petgraph` to pack primary text, linked atomic notes, full reference metadata, and project style guidelines within a configurable token budget.
-
-
-3. Implement `integrations/mcp_client.rs` using `rmcp` so the agent can call external MCP tools (e.g., querying an external Postgres/SQLite research DB, Zotero library, or web search) during drafting.
-4. Build `AgentDrawer.tsx`:
-* Shows exact assembled context pills (with token counts) so you control what the LLM sees.
-* Streams generated drafts or proposed rewrites as a **side-by-side diff** against the current Markdown file, letting you accept, reject, or insert into a new chapter.
-
-
-5. **Milestone Check:** Select 4 research notes and a reference, run a "Synthesize into Chapter 2 draft" agent action using a local or cloud model, review the diff, and commit the result to Git.
-
----
-
-## 5. Immediate Next Steps (Day 1 Checklist)
-
-* [ ] Run `cargo new --lib crates/core` and `npm create tauri-app@latest` (selecting Rust + TypeScript + Vite).
-* [ ] Add core crates to `crates/core/Cargo.toml`: `serde`, `serde_yaml`, `pulldown-cmark`, `gray_matter`, `petgraph`, `rusqlite` (with `bundled` and `fts5` features), `notify-debouncer-mini`, `git2`, `tokio`, `ulid`.
-* [ ] Create a `sample-vault/` directory with 5 interlinked Markdown notes, 2 references, and 1 `manifest.yaml` to test parsing and indexing immediately.
-
-```
-
-<ElicitationsGroup message="Ready to start writing code? We can kick off implementation right away:">
-  <Elicitation label="Generate the Cargo.toml and core Rust parser & schema files" query="Write the initial Cargo.toml and the Rust code for schema.rs and parser.rs using gray_matter and pulldown-cmark to parse frontmatter, wiki-links, and citations."/>
-  <Elicitation label="Build the SQLite FTS5 store and petgraph indexer in Rust" query="Write store.rs (using rusqlite with FTS5) and graph.rs (using petgraph) so we can index Markdown files and query backlinks and N-hop neighborhoods."/>
-  <Elicitation label="Set up the Tauri v2 app shell and CodeMirror 6 editor" query="Provide the exact commands and configuration files to scaffold the Tauri v2 macOS app with overlay titlebar vibrancy and a CodeMirror 6 Markdown editor."/>
-</ElicitationsGroup>
-
-```
+- **Privacy:** respect `.gitignore` (§4A). One consequence is that private notes aren't version-controlled either. If a note should be in Git but kept away from models, add a separate `.cairnignore` later using the same syntax.
+- **Desk layout:** a single column within the heading hierarchy. There's no canvas, so no graph library is needed.
+- **Export:** postponed, with desk files kept compatible with any of these tools (§7).
+- **Desk storage:** one Markdown file per desk, which holds all the state (§4C).
