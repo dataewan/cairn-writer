@@ -1,0 +1,14 @@
+[package]
+name = "cairn-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ignore = "0.4.35"
+jiff = "1.1.1"
+pulldown-cmark = { version = "0.13.6", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+
+[dev-dependencies]
+insta = "1.49.0"

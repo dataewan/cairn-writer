@@ -1,0 +1,78 @@
+---
+source: crates/cli/tests/fixture_vault.rs
+expression: "json.replace(&vault.display().to_string(),\n\"<vault>\").replace(concat!(env!(\"CARGO_MANIFEST_DIR\"),\n\"/../../fixtures/vault\"), \"<vault>\")"
+---
+[
+  {
+    "line": 1,
+    "message": "links to 202001019999-deleted.md, which doesn't exist",
+    "note": "202001071500-broken-links",
+    "path": "<vault>/202001071500-broken-links.md",
+    "rule": "dangling-link",
+    "severity": "error"
+  },
+  {
+    "line": 1,
+    "message": "links to gone.md, which doesn't exist",
+    "note": "202001071500-broken-links",
+    "path": "<vault>/202001071500-broken-links.md",
+    "rule": "dangling-link",
+    "severity": "error"
+  },
+  {
+    "line": null,
+    "message": "filename timestamp 202013451200 is not a real date",
+    "note": "202013451200-bad-date",
+    "path": "<vault>/202013451200-bad-date.md",
+    "rule": "invalid-date",
+    "severity": "error"
+  },
+  {
+    "line": 1,
+    "message": "wikilink; use [stocks and flows](./202001021000-stocks-and-flows.md)",
+    "note": "202001051300-feedback-loops",
+    "path": "<vault>/202001051300-feedback-loops.md",
+    "rule": "wikilink",
+    "severity": "warning"
+  },
+  {
+    "line": 1,
+    "message": "wikilink; use [the overview](./202001010900-systems-thinking.md)",
+    "note": "202001051300-feedback-loops",
+    "path": "<vault>/202001051300-feedback-loops.md",
+    "rule": "wikilink",
+    "severity": "warning"
+  },
+  {
+    "line": 3,
+    "message": "[here] says nothing; context: \"I think this connects to here.\"",
+    "note": "202001021000-stocks-and-flows",
+    "path": "<vault>/202001021000-stocks-and-flows.md",
+    "rule": "generic-link-text",
+    "severity": "info"
+  },
+  {
+    "line": 3,
+    "message": "[202001010900-systems-thinking.md] says nothing; context: \"202001010900-systems-thinking.md\"",
+    "note": "202001031100-learning-organisation",
+    "path": "<vault>/202001031100-learning-organisation.md",
+    "rule": "generic-link-text",
+    "severity": "info"
+  },
+  {
+    "line": 1,
+    "message": "links to itself",
+    "note": "202001081600-self-reference",
+    "path": "<vault>/202001081600-self-reference.md",
+    "rule": "self-link",
+    "severity": "info"
+  },
+  {
+    "line": null,
+    "message": "doesn't match YYYYMMDDHHMM-slug.md, so it's not in the graph",
+    "note": null,
+    "path": "<vault>/TODO.md",
+    "rule": "loose-file",
+    "severity": "info"
+  }
+]

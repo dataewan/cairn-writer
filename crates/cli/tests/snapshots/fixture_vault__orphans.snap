@@ -1,0 +1,10 @@
+---
+source: crates/cli/tests/fixture_vault.rs
+expression: "cairn(\"orphans\")"
+---
+5 of 14 notes have no links
+  202001061400-code-examples
+  202001071500-broken-links
+  202001081600-self-reference
+  202001091700-with-image
+  202001101800-lonely-idea

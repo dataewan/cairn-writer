@@ -1,0 +1,14 @@
+---
+source: crates/cli/tests/fixture_vault.rs
+expression: "cairn(\"backlinks 2020010\")"
+---
+cairn: '2020010' matches 9 notes:
+  202001010900-systems-thinking
+  202001021000-stocks-and-flows
+  202001031100-learning-organisation
+  202001041200-personal-mastery
+  202001051300-feedback-loops
+  202001061400-code-examples
+  202001071500-broken-links
+  202001081600-self-reference
+  202001091700-with-image

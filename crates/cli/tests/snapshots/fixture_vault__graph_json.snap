@@ -1,0 +1,161 @@
+---
+source: crates/cli/tests/fixture_vault.rs
+expression: "cairn(\"graph --json\")"
+---
+{
+  "dangling": [
+    {
+      "from": "202001071500-broken-links",
+      "target": "202001019999-deleted.md"
+    },
+    {
+      "from": "202001071500-broken-links",
+      "target": "gone.md"
+    }
+  ],
+  "edges": [
+    {
+      "context": "Feedback loops matter more than parts, see stocks and flows.",
+      "from": "202001010900-systems-thinking",
+      "label": "Feedback loops matter more than parts, see stocks and flows.",
+      "text": "stocks and flows",
+      "to": "202001021000-stocks-and-flows"
+    },
+    {
+      "context": "Related to how teams learn: learning organisations.",
+      "from": "202001010900-systems-thinking",
+      "label": "learning organisations",
+      "text": "learning organisations",
+      "to": "202001031100-learning-organisation"
+    },
+    {
+      "context": "I think this connects to here.",
+      "from": "202001021000-stocks-and-flows",
+      "label": "I think this connects to here.",
+      "text": "here",
+      "to": "202001010900-systems-thinking"
+    },
+    {
+      "context": "202001010900-systems-thinking.md",
+      "from": "202001031100-learning-organisation",
+      "label": "202001010900-systems-thinking.md",
+      "text": "202001010900-systems-thinking.md",
+      "to": "202001010900-systems-thinking"
+    },
+    {
+      "context": "see Personal-Mastery",
+      "from": "202001031100-learning-organisation",
+      "label": "see Personal-Mastery",
+      "text": "Personal-Mastery",
+      "to": "202001041200-personal-mastery"
+    },
+    {
+      "context": "Also 202001021000-stocks-and-flows and the overview.",
+      "from": "202001051300-feedback-loops",
+      "label": "Also 202001021000-stocks-and-flows and the overview.",
+      "text": "202001021000-stocks-and-flows",
+      "to": "202001021000-stocks-and-flows"
+    },
+    {
+      "context": "Also 202001021000-stocks-and-flows and the overview.",
+      "from": "202001051300-feedback-loops",
+      "label": "the overview",
+      "text": "the overview",
+      "to": "202001010900-systems-thinking"
+    },
+    {
+      "context": "A percent-encoded link with an anchor.",
+      "from": "202001132100-encoded",
+      "label": "percent-encoded link",
+      "text": "percent-encoded link",
+      "to": "202001021000-stocks-and-flows"
+    },
+    {
+      "context": "Links to systems.",
+      "from": "202013451200-bad-date",
+      "label": "systems",
+      "text": "systems",
+      "to": "202001010900-systems-thinking"
+    }
+  ],
+  "notes": [
+    {
+      "created": "2020-01-01T09:00",
+      "id": "202001010900-systems-thinking",
+      "private": false,
+      "title": "Systems thinking"
+    },
+    {
+      "created": "2020-01-02T10:00",
+      "id": "202001021000-stocks-and-flows",
+      "private": false,
+      "title": "stocks and flows"
+    },
+    {
+      "created": "2020-01-03T11:00",
+      "id": "202001031100-learning-organisation",
+      "private": false,
+      "title": "learning organisation"
+    },
+    {
+      "created": "2020-01-04T12:00",
+      "id": "202001041200-personal-mastery",
+      "private": false,
+      "title": "Personal mastery"
+    },
+    {
+      "created": "2020-01-05T13:00",
+      "id": "202001051300-feedback-loops",
+      "private": false,
+      "title": "feedback loops"
+    },
+    {
+      "created": "2020-01-06T14:00",
+      "id": "202001061400-code-examples",
+      "private": false,
+      "title": "code examples"
+    },
+    {
+      "created": "2020-01-07T15:00",
+      "id": "202001071500-broken-links",
+      "private": false,
+      "title": "broken links"
+    },
+    {
+      "created": "2020-01-08T16:00",
+      "id": "202001081600-self-reference",
+      "private": false,
+      "title": "self reference"
+    },
+    {
+      "created": "2020-01-09T17:00",
+      "id": "202001091700-with-image",
+      "private": false,
+      "title": "with image"
+    },
+    {
+      "created": "2020-01-10T18:00",
+      "id": "202001101800-lonely-idea",
+      "private": false,
+      "title": "lonely idea"
+    },
+    {
+      "created": "2020-01-12T20:00",
+      "id": "202001122000-links-to-private",
+      "private": false,
+      "title": "links to private"
+    },
+    {
+      "created": "2020-01-13T21:00",
+      "id": "202001132100-encoded",
+      "private": false,
+      "title": "encoded"
+    },
+    {
+      "created": null,
+      "id": "202013451200-bad-date",
+      "private": false,
+      "title": "bad date"
+    }
+  ]
+}

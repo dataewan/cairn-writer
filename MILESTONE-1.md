@@ -111,6 +111,8 @@ impl Vault {
 - is one of `here`, `this`, `that`, `link`, `see`, `this note`, `more`, or
 - equals the target's id, filename or slug, with `-` and spaces treated as the same.
 
+Each case is recorded as a kind: **filler** (empty or a filler word), **filename** (the target's id or filename) or **title** (the target's slug as words, e.g. `[breadth first](…breadth-first.md)`). All three use the context sentence as the edge label. Only filler and filename are reported by `lint`. Title-style links are your normal style and read fine; on the real vault this brings the rule from 263 findings to 68.
+
 **Privacy**
 - Use `ignore::gitignore::GitignoreBuilder` on the vault's `.gitignore`. Notes that match are marked `private = true`.
 - In this milestone, privacy affects `graph --json`, which leaves private notes and edges to them out unless `--include-private` is passed. It also affects text output, which shows private notes with a 🔒 marker.
@@ -136,7 +138,7 @@ Lint rules:
 | `dangling-link` | error | Link to a `.md` file that doesn't exist |
 | `invalid-date` | error | `202013451200-x.md` |
 | `wikilink` | warning | `[[id]]`, with the suggested Markdown link |
-| `generic-link-text` | info | `[here](./x.md)`, with the context sentence shown |
+| `generic-link-text` | info | `[here](./x.md)` or `[x.md](./x.md)`, with the context sentence shown |
 | `self-link` | info | A note links to itself |
 | `loose-file` | info | A `.md` file outside the naming pattern |
 

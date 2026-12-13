@@ -24,7 +24,7 @@ Surveyed on 2026-12-13:
 | Git | Already a repo. `.gitignore` already excludes one note (`202612011041-luke.md`) and `.constellate/`. |
 
 Consequences:
-- **Finding connections is the most valuable maintenance job**, because roughly 650 notes are islands.
+- **Finding connections is the most valuable maintenance job**, because 429 of the 773 notes have no links in or out (measured by `cairn orphans`).
 - The full vault (about 250k tokens) is too big to hand to a model in one go. Finding connections across it needs embeddings to shortlist candidates; a model then judges the shortlist.
 - The link parser has to tolerate real-world quirks (see §3).
 

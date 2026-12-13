@@ -1,0 +1,106 @@
+//! Reads a flat folder of `YYYYMMDDHHMM-slug.md` notes into a link graph.
+
+mod graph;
+mod links;
+mod lint;
+mod note;
+mod privacy;
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+
+pub use graph::{DanglingLink, Edge, Graph, GraphNote};
+pub use links::{GenericText, Link, LinkSyntax, LinkTarget};
+pub use lint::{Finding, Rule, Severity};
+pub use note::{Note, NoteId};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("can't read {path}: {source}")]
+    Io { path: PathBuf, source: std::io::Error },
+    #[error("no note matches '{0}'")]
+    NotFound(String),
+    #[error("'{query}' matches {} notes:\n  {}", matches.len(), matches.join("\n  "))]
+    Ambiguous { query: String, matches: Vec<String> },
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug)]
+pub struct Vault {
+    pub root: PathBuf,
+    notes: BTreeMap<NoteId, Note>,
+    /// Markdown files outside the naming pattern, e.g. `TODO.md`.
+    pub loose: Vec<PathBuf>,
+}
+
+impl Vault {
+    /// Reads every file in the top level of `root`. Subfolders are not scanned.
+    pub fn load(root: &Path) -> Result<Vault> {
+        fn io(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
+            move |source| Error::Io { path: path.to_path_buf(), source }
+        }
+        let mut files = HashSet::new();
+        for entry in std::fs::read_dir(root).map_err(io(root))? {
+            let entry = entry.map_err(io(root))?;
+            if entry.file_type().map_err(io(&entry.path()))?.is_file()
+                && let Some(name) = entry.file_name().to_str().filter(|n| !n.starts_with('.')) {
+                    files.insert(name.to_string());
+                }
+        }
+
+        let mut names: Vec<&String> = files.iter().collect();
+        names.sort();
+        let mut parsed = Vec::new();
+        let mut loose = Vec::new();
+        for name in names.into_iter().filter(|n| n.ends_with(".md")) {
+            match note::parse_filename(name) {
+                Some((id, created)) => parsed.push((id, created, root.join(name))),
+                None => loose.push(root.join(name)),
+            }
+        }
+
+        let ids: HashSet<NoteId> = parsed.iter().map(|(id, ..)| id.clone()).collect();
+        let resolver = links::Resolver { notes: &ids, files: &files };
+        let privacy = privacy::Privacy::load(root);
+        let mut notes = BTreeMap::new();
+        for (id, created, path) in parsed {
+            let body = std::fs::read_to_string(&path).map_err(io(&path))?;
+            let note = Note {
+                title: note::title(&id, &body),
+                links: links::extract(&body, &resolver),
+                private: privacy.is_private(&path),
+                id: id.clone(),
+                created,
+                path,
+            };
+            notes.insert(id, note);
+        }
+        Ok(Vault { root: root.to_path_buf(), notes, loose })
+    }
+
+    /// All notes, oldest first.
+    pub fn notes(&self) -> impl Iterator<Item = &Note> {
+        self.notes.values()
+    }
+
+    pub fn note(&self, id: &NoteId) -> Option<&Note> {
+        self.notes.get(id)
+    }
+
+    /// Finds a note by id, filename, path, or a fragment matching exactly one id.
+    pub fn resolve(&self, query: &str) -> Result<&Note> {
+        let name = query.rsplit('/').next().unwrap_or(query);
+        let stem = name.strip_suffix(".md").unwrap_or(name);
+        if let Some(n) = self.notes.get(stem) {
+            return Ok(n);
+        }
+        let needle = stem.to_lowercase();
+        let matches: Vec<&Note> = self.notes().filter(|n| n.id.as_str().to_lowercase().contains(&needle)).collect();
+        match matches.as_slice() {
+            [] => Err(Error::NotFound(query.to_string())),
+            [n] => Ok(n),
+            many => Err(Error::Ambiguous { query: query.to_string(), matches: many.iter().map(|n| n.id.to_string()).collect() }),
+        }
+    }
+}

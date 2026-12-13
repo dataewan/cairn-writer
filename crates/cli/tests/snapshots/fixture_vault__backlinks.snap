@@ -1,0 +1,9 @@
+---
+source: crates/cli/tests/fixture_vault.rs
+expression: "cairn(\"backlinks systems-thinking\")"
+---
+4 links to 202001010900-systems-thinking
+  202001021000-stocks-and-flows:3  I think this connects to here.
+  202001031100-learning-organisation:3  202001010900-systems-thinking.md
+  202001051300-feedback-loops:1  the overview
+  202013451200-bad-date:1  systems
