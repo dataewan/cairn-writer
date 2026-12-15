@@ -45,13 +45,14 @@ type Props = {
   onJump: (from: number, to: number) => void;
   onBack: () => void;
   onForward: () => void;
-  onOpenNote: (id: string) => void;
+  /** Follow a link's destination; returns false if it isn't one the app can open. */
+  onFollow: (url: string) => boolean;
   /** The text of the section around the cursor, as it changes. */
   onContext: (section: string, doc: string) => void;
   api: React.RefObject<EditorApi | null>;
 };
 
-export default function Editor({ path, notes, diskVersion, goto, onOpenNote, onContext, onJump, onBack, onForward, api }: Props) {
+export default function Editor({ path, notes, diskVersion, goto, onFollow, onContext, onJump, onBack, onForward, api }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // What the file held when we last read or saved it; saving checks the disk still matches.
@@ -59,8 +60,8 @@ export default function Editor({ path, notes, diskVersion, goto, onOpenNote, onC
   const timer = useRef<number | undefined>(undefined);
   const [status, setStatus] = useState<Status>("saved");
   const [error, setError] = useState<string | null>(null);
-  const openNote = useRef(onOpenNote);
-  openNote.current = onOpenNote;
+  const followRef = useRef(onFollow);
+  followRef.current = onFollow;
   const context = useRef(onContext);
   context.current = onContext;
   const reportContext = (state: EditorState) => {
@@ -126,7 +127,7 @@ export default function Editor({ path, notes, diskVersion, goto, onOpenNote, onC
               foldGutter({ openText: "▾", closedText: "▸" }),
               livePreview,
               tables,
-              linkClicks((id) => openNote.current(id)),
+              linkClicks((url) => followRef.current(url)),
               syntaxHighlighting(highlight),
               highlightSelectionMatches(),
               EditorView.lineWrapping,

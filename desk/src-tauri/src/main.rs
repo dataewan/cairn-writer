@@ -268,6 +268,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(App { vault: Mutex::new(vault), index: Mutex::new(Index::Building), watcher: Mutex::new(None) })
         .setup(|app| {
             let handle = app.handle().clone();

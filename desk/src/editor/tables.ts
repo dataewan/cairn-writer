@@ -24,6 +24,8 @@ class TableWidget extends WidgetType {
     el.innerHTML = md.render(this.source);
     el.title = "Click to edit";
     el.onmousedown = (e) => {
+      // A click on a link inside the table follows the link instead of editing the table.
+      if ((e.target as HTMLElement).closest("a")) return;
       e.preventDefault();
       view.dispatch({ selection: { anchor: this.from } });
       view.focus();

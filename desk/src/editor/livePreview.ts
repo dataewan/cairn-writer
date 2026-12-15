@@ -1,6 +1,7 @@
 // Obsidian-style live preview: Markdown syntax is hidden except where the cursor is, so
 // headings, emphasis and links read as formatted text while staying plain Markdown.
 import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import { RangeSetBuilder, type EditorState } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 
@@ -79,29 +80,34 @@ export const livePreview = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
-const NOTE_LINK = /^\.?\/?(\d{12}-[^/]+)\.md$/;
-
-/** The note id a link destination points at, e.g. `./202006100416-x.md`. */
-export function noteIdFromUrl(url: string): string | null {
-  const m = NOTE_LINK.exec(decodeURIComponent(url.trim()));
-  return m ? m[1] : null;
+/** The destination of the link at `pos`, if there is one: `[text](url)`, `<url>` or a bare URL. */
+function linkAt(view: EditorView, pos: number): { url: string; from: number; to: number } | null {
+  let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, 1);
+  for (; node; node = node.parent) {
+    if (node.name === "Link" || node.name === "Autolink") {
+      const url = node.getChild("URL");
+      return url ? { url: view.state.sliceDoc(url.from, url.to), from: node.from, to: node.to } : null;
+    }
+    if (node.name === "URL") return { url: view.state.sliceDoc(node.from, node.to), from: node.from, to: node.to };
+  }
+  return null;
 }
 
-/** ⌘-click a link to a note to open it. */
-export function linkClicks(open: (id: string) => void) {
+/**
+ * Clicking a link that's shown as formatted text follows it. Once the cursor is inside a link
+ * (so its Markdown is showing), clicks edit it as usual; ⌘-click always follows it.
+ */
+export function linkClicks(follow: (url: string) => boolean) {
   return EditorView.domEventHandlers({
     mousedown: (event, view) => {
-      if (!event.metaKey) return false;
+      if (event.button !== 0 || event.shiftKey || event.altKey) return false;
       const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
       if (pos === null) return false;
-      let node = syntaxTree(view.state).resolveInner(pos, 1);
-      while (node.name !== "Link" && node.parent) node = node.parent;
-      if (node.name !== "Link") return false;
-      const url = node.getChild("URL");
-      const id = url ? noteIdFromUrl(view.state.sliceDoc(url.from, url.to)) : null;
-      if (!id) return false;
+      const link = linkAt(view, pos);
+      if (!link) return false;
+      if (!event.metaKey && active(view.state, link.from, link.to)) return false;
+      if (!follow(link.url)) return false;
       event.preventDefault();
-      open(id);
       return true;
     },
   });

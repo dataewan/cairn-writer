@@ -140,3 +140,5 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .nav .toggle { padding: 1px 7px; }
 .toggle:disabled { opacity: 0.35; cursor: default; border-color: var(--line); color: var(--muted); }
 .pane-head .crumb.current { flex: 1; }
+.cm-host .cm-link-text { cursor: pointer; }
+.suggestion .body a, .cm-table-widget a { color: var(--accent); }

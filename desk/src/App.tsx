@@ -5,6 +5,7 @@ import Sidebar from "./Sidebar";
 import Suggestions from "./Suggestions";
 import Editor, { type EditorApi } from "./editor/Editor";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
+import { follow } from "./links";
 
 const LAST_OPEN = "cairn.lastOpen";
 
@@ -132,6 +133,22 @@ export default function App() {
     openDesk(name);
   };
 
+  const followRef = useRef((href: string) => follow(href, openNoteById));
+  followRef.current = (href: string) => follow(href, openNoteById);
+
+  // Links in rendered Markdown (suggestions, tables) never navigate the app's window:
+  // notes open in the editor, web links in the browser, anything else does nothing.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement).closest?.("a[href]");
+      if (!a) return;
+      e.preventDefault();
+      followRef.current(a.getAttribute("href") ?? "");
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
   const createNote = async (title: string) => {
     const note = await ipc.createNote(title);
     setNotes(await ipc.listNotes());
@@ -225,7 +242,7 @@ export default function App() {
               notes={notesRef}
               diskVersion={diskVersion}
               goto={goto}
-              onOpenNote={openNoteById}
+              onFollow={(url) => followRef.current(url)}
               onContext={(section, doc) => setContext({ section, doc })}
               onJump={(from, to) => opened && setHistory((h) => visit(h, { ...opened, pos: from }, { ...opened, pos: to }))}
               onBack={() => navigate(-1)}
@@ -248,7 +265,8 @@ const SHORTCUTS: [string, string][] = [
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
   ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],
   ["⌘K  or  [[", "link a note"],
-  ["⌘-click a link", "open that note"],
+  ["click a link", "open it: notes here, web links in your browser"],
+  ["arrow into a link", "edit it (⌘-click always opens)"],
   ["⌥↑  ⌥↓", "move paragraph or list item; on a heading, its whole section"],
   ["⌥⇧↑  ⌥⇧↓", "move section, with its subsections"],
   ["⌘.", "collapse or expand this section"],

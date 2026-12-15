@@ -120,7 +120,7 @@ The desk is a writing app built around a Markdown editor, with your Zettelkasten
 - **Live preview:** Markdown syntax is hidden except on the line you're editing, so headings, emphasis and links read as formatted text.
 - **Formatting:** ⌘B, ⌘I, ⌘E, ⌘1–⌘6 for the six heading levels and ⌘0 for plain text; lists continue on Enter.
 - **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
-- **Links:** ⌘K or `[[` searches notes and inserts `[title](./id.md)`. ⌘-click a link to open the note.
+- **Links:** ⌘K or `[[` searches notes and inserts `[title](./id.md)`. Clicking a link opens it everywhere in the app: notes in the editor, web and email links in the system browser. In the editor, arrow into a link to edit it; ⌘-click always opens it.
 - **Moving:** ⌥↑/⌥↓ moves a paragraph or list item, or on a heading its whole section; ⌥⇧↑/⌥⇧↓ moves a section with its subsections, within its parent. A collapsed section stays collapsed as it moves.
 - **Folding:** fold arrows beside headings; ⌘. collapses or expands the current section; ⌘⇧. collapses everything to headings, or expands all.
 - **Navigation:** ⌘[ and ⌘] (or the ← → buttons, or the mouse's back and forward buttons) go back and forward through where you've been: files you've opened and big jumps (10+ lines) within a file.
