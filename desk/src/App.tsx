@@ -446,7 +446,7 @@ export default function App() {
 const SHORTCUTS: [string, string][] = [
   ["⌘P", "open a note or desk"],
   ["⌃⌥1 … ⌃⌥6", "Desks, Outline, Explore, Related, Ask Claude, Shelf"],
-  ["click or drag a note card", "link it in the text (↗ opens it)"],
+  ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
   ["⌘\\", "show or hide the side panel"],
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
   ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],

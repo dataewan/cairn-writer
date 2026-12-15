@@ -132,7 +132,7 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 - **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
 - **New notes from the text:** ⌘⇧N asks for a title, makes the note and links it at the cursor. With text selected, a short selection becomes the title, and a longer one moves into the new note and is replaced by the link.
 - **Shelving while reading:** ⌘⇧S (or *Shelve* in the header, or in an inline note box) shelves the open note, or in a desk the note linked at the cursor.
-- **Bringing notes in:** click a note card in any panel to link it at the cursor, or drag it into the text to link it where you drop it (↗ on the card opens the note). A ⌄ after each link to a note, or ⌘⇧E, shows the note's text in a box under the paragraph; *Copy in* pastes it below to rewrite.
+- **Bringing notes in:** *Link* on a note card links it at the cursor, or drag the card into the text to link it where you drop it (clicking the title opens the note). A ⌄ after each link to a note, or ⌘⇧E, shows the note's text in a box under the paragraph; *Copy in* pastes it below to rewrite.
 - **Links:** ⌘K or `[[` searches notes and inserts `[title](./id.md)`. Clicking a link opens it everywhere in the app: notes in the editor, web and email links in the system browser. In the editor, arrow into a link to edit it; ⌘-click always opens it.
 - **Moving:** ⌥↑/⌥↓ moves a paragraph or list item, or on a heading its whole section; ⌥⇧↑/⌥⇧↓ moves a section with its subsections, within its parent. A collapsed section stays collapsed as it moves.
 - **Folding:** fold arrows beside headings; ⌘. collapses or expands the current section; ⌘⇧. collapses everything to headings, or expands all.

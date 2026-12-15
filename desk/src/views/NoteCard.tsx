@@ -15,8 +15,8 @@ type Props = {
 };
 
 /**
- * A note in a panel. Click (or drag it into the editor) to link it; ↗ opens it; More reads it in
- * place; Shelve keeps it to hand.
+ * A note in a panel. Click the title to open it; Link (or drag the card into the text) links it
+ * at the cursor; More reads it in place; Shelve keeps it to hand.
  */
 export default function NoteCard({ note, text, shelf, onOpen, onLink }: Props) {
   const [body, setBody] = useState<string | null>(null);
@@ -25,17 +25,17 @@ export default function NoteCard({ note, text, shelf, onOpen, onLink }: Props) {
   return (
     <li className={note.private ? "note-card private" : "note-card"} draggable onDragStart={(e) => dragLink(e, note)}>
       <div className="top">
-        <button className="title" title="Link this note at the cursor (or drag it into the text)" onClick={() => onLink(note)}>
+        <button className="title" title="Open this note" onClick={() => onOpen(note)}>
           {note.title}
           {note.private && " 🔒"}
         </button>
         <span className="date">{note.created}</span>
-        <button className="open" title="Open this note" onClick={() => onOpen(note)}>
-          ↗
-        </button>
       </div>
       {body === null ? (text ?? note.excerpt) && <p className="excerpt">{text ?? note.excerpt}</p> : <div className="body" dangerouslySetInnerHTML={{ __html: md.render(body) }} />}
       <div className="buttons">
+        <button onClick={() => onLink(note)} title="Insert a link at the cursor (or drag the card into the text)">
+          Link
+        </button>
         <button onClick={toggle}>{body === null ? "More" : "Less"}</button>
         <button onClick={() => shelf.toggle(note.id)} title={shelved ? "Take off the shelf" : "Keep on the shelf"}>
           {shelved ? "Unshelve" : "Shelve"}

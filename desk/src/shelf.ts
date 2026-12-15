@@ -36,8 +36,18 @@ export function useShelf() {
 
 export type Shelf = ReturnType<typeof useShelf>;
 
-/** What a dragged note carries: a Markdown link, which the editor inserts where it's dropped. */
+/**
+ * What a dragged note carries: a Markdown link, which the editor inserts where it's dropped.
+ * While dragging, it shows as a small link chip rather than a picture of the whole card.
+ */
 export const dragLink = (e: React.DragEvent, note: ipc.NoteSummary) => {
   e.dataTransfer.setData("text/plain", `[${note.title}](./${note.id}.md)`);
   e.dataTransfer.effectAllowed = "copy";
+  const chip = document.createElement("div");
+  chip.className = "drag-chip";
+  chip.textContent = `🔗 ${note.title}`;
+  document.body.append(chip);
+  e.dataTransfer.setDragImage(chip, 12, chip.offsetHeight / 2);
+  // The browser has taken its picture once this returns; the element can go.
+  window.setTimeout(() => chip.remove(), 0);
 };

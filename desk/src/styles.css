@@ -201,8 +201,6 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 
 /* Shelf and draggable cards */
 .note-card[draggable="true"] { cursor: grab; }
-.note-card .open { color: var(--muted); padding: 0 2px; font-size: 13px; }
-.note-card .open:hover { color: var(--accent); }
 .shelf-view .clear { margin-top: 12px; align-self: flex-start; }
 
 /* Peeking at linked notes */
@@ -248,3 +246,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 6px 14px; border-radius: 16px; font-size: 13px; z-index: 20; box-shadow: 0 6px 20px rgb(0 0 0 / 0.2); }
 .crumb .created { font-weight: 400; color: var(--muted); margin-left: 10px; }
 .crumb .filename { font: 11px ui-monospace, "SF Mono", Menlo, monospace; font-weight: 400; color: var(--muted); margin-left: 10px; user-select: text; cursor: text; }
+
+/* What a note looks like while it's dragged into the text */
+.drag-chip { position: fixed; top: -100px; left: -1000px; padding: 3px 10px; border-radius: 12px; background: var(--card); color: var(--accent); border: 1px solid var(--accent); font: 13px -apple-system, sans-serif; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
