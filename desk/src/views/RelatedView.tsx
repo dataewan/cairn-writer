@@ -1,15 +1,17 @@
 import type * as ipc from "../ipc";
 import type { Related } from "../related";
 import NoteCard from "./NoteCard";
+import type { Shelf } from "../shelf";
 
 type Props = {
   related: Related;
   section: string;
+  shelf: Shelf;
   onOpen: (note: ipc.NoteSummary) => void;
   onLink: (note: ipc.NoteSummary) => void;
 };
 
-export default function RelatedView({ related, section, onOpen, onLink }: Props) {
+export default function RelatedView({ related, section, shelf, onOpen, onLink }: Props) {
   const heading = /^#{1,6}\s+(.*)$/m.exec(section)?.[1];
   return (
     <div className="view related-view">
@@ -21,7 +23,7 @@ export default function RelatedView({ related, section, onOpen, onLink }: Props)
       {related.kind === "ready" && (
         <ul className="cards">
           {related.items.map((n) => (
-            <NoteCard key={n.id} note={n} onOpen={onOpen} onLink={onLink} />
+            <NoteCard key={n.id} note={n} shelf={shelf} onOpen={onOpen} onLink={onLink} />
           ))}
         </ul>
       )}

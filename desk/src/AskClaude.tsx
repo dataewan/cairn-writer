@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as ipc from "./ipc";
 import type { AskJob, useAsks } from "./asks";
+import { dragLink, type Shelf } from "./shelf";
 import type { EditorApi } from "./editor/Editor";
 
 /** The document's title (first `# ` heading) and outline (all headings), for context. */
@@ -43,6 +44,7 @@ type Props = {
   notes: Map<string, ipc.NoteSummary>;
   editor: React.RefObject<EditorApi | null>;
   asks: ReturnType<typeof useAsks>;
+  shelf: Shelf;
   selected: string | null;
   onSelect: (id: string | null) => void;
   /** Changes when ⌘⇧K is pressed. */
@@ -52,7 +54,7 @@ type Props = {
   onGoto: (job: AskJob) => void;
 };
 
-export default function AskClaude({ section, doc, path, docTitle, related, notes, editor, asks, selected, onSelect, trigger, onOpen, onGoto }: Props) {
+export default function AskClaude({ section, doc, path, docTitle, related, notes, editor, asks, shelf, selected, onSelect, trigger, onOpen, onGoto }: Props) {
   const [size, setSize] = useState<{ notes: number; words: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, tick] = useState(0);
@@ -151,7 +153,7 @@ export default function AskClaude({ section, doc, path, docTitle, related, notes
                       {p.notes.map((id) => {
                         const n = notes.get(id);
                         return n ? (
-                          <button key={id} className="source" onClick={() => onOpen(n)}>
+                          <button key={id} className="source" title="Open · drag into the text to link" draggable onDragStart={(e) => dragLink(e, n)} onClick={() => onOpen(n)}>
                             {n.title}
                           </button>
                         ) : null;
@@ -169,6 +171,11 @@ export default function AskClaude({ section, doc, path, docTitle, related, notes
                     {p.notes.length > 0 && (
                       <button onClick={() => linkSources(p)} title="Insert links to these notes at the cursor">
                         Link
+                      </button>
+                    )}
+                    {p.notes.some((id) => notes.has(id) && !shelf.has(id)) && (
+                      <button onClick={() => p.notes.filter((id) => notes.has(id) && !shelf.has(id)).forEach(shelf.toggle)} title="Put these notes on the shelf">
+                        Shelve
                       </button>
                     )}
                     <button onClick={() => asks.dismiss(job.id, i)}>Dismiss</button>

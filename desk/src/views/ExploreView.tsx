@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import * as ipc from "../ipc";
 import { linkedIds } from "../related";
 import NoteCard from "./NoteCard";
+import type { Shelf } from "../shelf";
 
 const SHOWN = 40;
 
@@ -10,11 +11,12 @@ type Props = {
   current?: string;
   doc: string;
   notes: Map<string, ipc.NoteSummary>;
+  shelf: Shelf;
   onOpen: (note: ipc.NoteSummary) => void;
   onLink: (note: ipc.NoteSummary) => void;
 };
 
-export default function ExploreView({ current, doc, notes, onOpen, onLink }: Props) {
+export default function ExploreView({ current, doc, notes, shelf, onOpen, onLink }: Props) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<ipc.SearchHit[] | null>(null);
   const [links, setLinks] = useState<{ links: ipc.NoteSummary[]; backlinks: ipc.NoteSummary[] } | null>(null);
@@ -36,7 +38,7 @@ export default function ExploreView({ current, doc, notes, onOpen, onLink }: Pro
   }, [current, notes]);
   const deskLinks = current ? [] : linkedIds(doc).map((id) => notes.get(id)).filter((n): n is ipc.NoteSummary => !!n);
 
-  const card = (n: ipc.NoteSummary, text?: string) => <NoteCard key={n.id} note={n} text={text} onOpen={onOpen} onLink={onLink} />;
+  const card = (n: ipc.NoteSummary, text?: string) => <NoteCard key={n.id} note={n} text={text} shelf={shelf} onOpen={onOpen} onLink={onLink} />;
 
   return (
     <div className="view explore-view">

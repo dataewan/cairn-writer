@@ -3,6 +3,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import * as ipc from "./ipc";
 import AskClaude from "./AskClaude";
 import { useAsks, type AskJob } from "./asks";
+import { useShelf } from "./shelf";
+import ShelfView from "./views/ShelfView";
 import QuickOpen, { type Openable } from "./QuickOpen";
 import Editor, { type EditorApi } from "./editor/Editor";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
@@ -55,6 +57,7 @@ export default function App() {
   const [askTrigger, setAskTrigger] = useState(0);
   const editor = useRef<EditorApi | null>(null);
   const asks = useAsks();
+  const shelf = useShelf();
   const [askSelected, setAskSelected] = useState<string | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
@@ -290,8 +293,9 @@ export default function App() {
           {view === "outline" && (
             <OutlineView doc={context.doc} line={context.line} onGoto={(line) => editor.current?.gotoLine(line)} onMove={(line, steps) => editor.current?.moveSection(line, steps)} />
           )}
-          {view === "explore" && <ExploreView current={opened?.note} doc={context.doc} notes={notesById} onOpen={openNote} onLink={linkNote} />}
-          {view === "related" && <RelatedView related={related} section={context.section} onOpen={openNote} onLink={linkNote} />}
+          {view === "explore" && <ExploreView current={opened?.note} doc={context.doc} notes={notesById} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
+          {view === "related" && <RelatedView related={related} section={context.section} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
+          {view === "shelf" && <ShelfView shelf={shelf} notes={notesById} onOpen={openNote} onLink={linkNote} />}
           {view === "ask" && (
             <div className="view">
               <AskClaude
@@ -300,6 +304,7 @@ export default function App() {
                 path={opened?.path ?? null}
                 docTitle={opened ? titleOf(opened.path) : ""}
                 asks={asks}
+                shelf={shelf}
                 selected={askSelected}
                 onSelect={setAskSelected}
                 onGoto={gotoAsk}
@@ -378,12 +383,14 @@ export default function App() {
 
 const SHORTCUTS: [string, string][] = [
   ["⌘P", "open a note or desk"],
-  ["⌃⌥1 … ⌃⌥5", "Desks, Outline, Explore, Related, Ask Claude"],
+  ["⌃⌥1 … ⌃⌥6", "Desks, Outline, Explore, Related, Ask Claude, Shelf"],
+  ["click or drag a note card", "link it in the text (↗ opens it)"],
   ["⌘\\", "show or hide the side panel"],
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
   ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],
   ["⌘K  or  [[", "link a note"],
   ["click a link", "open it: notes here, web links in your browser"],
+  ["⌄ after a link, or ⌘⇧E", "show the linked note here, to read or copy in"],
   ["arrow into a link", "edit it (⌘-click always opens)"],
   ["⌥↑  ⌥↓", "move paragraph or list item; on a heading, its whole section"],
   ["⌥⇧↑  ⌥⇧↓", "move section, with its subsections"],

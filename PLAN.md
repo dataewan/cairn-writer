@@ -120,6 +120,7 @@ The editor is always in the middle. A narrow **activity bar** on the left switch
 | ⌕ Explore | ⌃⌥3 | Full-text search inside notes (every word must match), and the current note's links and backlinks (or a desk's linked notes). Read a note in place with *More*, link it, or open it |
 | ✦ Related | ⌃⌥4 | Notes related to the section being written, from local embeddings |
 | ? Ask | ⌃⌥5, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
+| ◫ Shelf | ⌃⌥6 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions |
 
 **Files**
 - New notes and desks can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
@@ -129,6 +130,7 @@ The editor is always in the middle. A narrow **activity bar** on the left switch
 - **Live preview:** Markdown syntax is hidden except on the line you're editing, so headings, emphasis and links read as formatted text.
 - **Formatting:** ⌘B, ⌘I, ⌘E, ⌘1–⌘6 for the six heading levels and ⌘0 for plain text; lists continue on Enter.
 - **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
+- **Bringing notes in:** click a note card in any panel to link it at the cursor, or drag it into the text to link it where you drop it (↗ on the card opens the note). A ⌄ after each link to a note, or ⌘⇧E, shows the note's text in a box under the paragraph; *Copy in* pastes it below to rewrite.
 - **Links:** ⌘K or `[[` searches notes and inserts `[title](./id.md)`. Clicking a link opens it everywhere in the app: notes in the editor, web and email links in the system browser. In the editor, arrow into a link to edit it; ⌘-click always opens it.
 - **Moving:** ⌥↑/⌥↓ moves a paragraph or list item, or on a heading its whole section; ⌥⇧↑/⌥⇧↓ moves a section with its subsections, within its parent. A collapsed section stays collapsed as it moves.
 - **Folding:** fold arrows beside headings; ⌘. collapses or expands the current section; ⌘⇧. collapses everything to headings, or expands all.

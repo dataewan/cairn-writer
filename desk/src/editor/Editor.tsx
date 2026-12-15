@@ -11,6 +11,7 @@ import { moveSectionSteps, writingKeymap } from "./commands";
 import { linkCompletion, type NotesRef } from "./extensions";
 import { linkClicks, livePreview } from "./livePreview";
 import { tables } from "./tables";
+import { peeks, togglePeekAtCursor } from "./peek";
 import { ownSectionText } from "./structure";
 
 /** What the suggestions panel can do to the open document. */
@@ -140,6 +141,7 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
                   { key: "Mod-[", run: () => (nav.current.onBack(), true) },
                   // ⌘⇧K is Ask Claude (handled by the app); stop CodeMirror deleting the line.
                   { key: "Mod-Shift-k", run: () => true },
+                  { key: "Mod-Shift-e", run: togglePeekAtCursor },
                   { key: "Mod-]", run: () => (nav.current.onForward(), true) },
                 ]),
               ),
@@ -149,6 +151,11 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
               foldGutter({ openText: "▾", closedText: "▸" }),
               livePreview,
               tables,
+              peeks({
+                title: (id) => notes.current.get(id)?.title,
+                body: (id) => ipc.noteBody(id),
+                open: (id) => followRef.current(`./${id}.md`),
+              }),
               linkClicks((url) => followRef.current(url)),
               syntaxHighlighting(highlight),
               highlightSelectionMatches(),

@@ -36,7 +36,7 @@ export function useAsks() {
   const loaded = useRef(false);
 
   useEffect(() => {
-    ipc.loadAsks().then((json) => {
+    ipc.loadStore("asks").then((json) => {
       setJobs(restore(json));
       loaded.current = true;
     });
@@ -44,7 +44,7 @@ export function useAsks() {
 
   // Save whenever the jobs change (after the first load, so nothing is overwritten).
   useEffect(() => {
-    if (loaded.current) ipc.saveAsks(JSON.stringify(jobs.slice(0, KEEP))).catch(() => {});
+    if (loaded.current) ipc.saveStore("asks", JSON.stringify(jobs.slice(0, KEEP))).catch(() => {});
   }, [jobs]);
 
   const update = (id: string, change: Partial<AskJob> | ((j: AskJob) => Partial<AskJob>)) =>

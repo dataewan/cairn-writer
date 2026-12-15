@@ -212,3 +212,21 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .jobs .remove { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); opacity: 0; padding: 0 4px; }
 .jobs li:hover .remove { opacity: 1; }
 .jobs .remove:hover { color: var(--danger); }
+
+/* Shelf and draggable cards */
+.note-card[draggable="true"] { cursor: grab; }
+.note-card .open { color: var(--muted); padding: 0 2px; font-size: 13px; }
+.note-card .open:hover { color: var(--accent); }
+.shelf-view .clear { margin-top: 12px; align-self: flex-start; }
+
+/* Peeking at linked notes */
+.cm-peek-toggle { color: var(--muted); font: 12px -apple-system, sans-serif; padding: 0 3px; margin-left: 1px; border-radius: 4px; cursor: pointer; }
+.cm-peek-toggle:hover { color: var(--accent); background: var(--accent-soft); }
+.cm-peek { margin: 6px 0 10px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 8px 8px 0; padding: 8px 14px; font: 14px/1.55 -apple-system, sans-serif; }
+.cm-peek-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 4px; }
+.cm-peek-head button { color: var(--accent); font-size: 12px; margin-left: 10px; }
+.cm-peek-head button:hover { text-decoration: underline; }
+.cm-peek-body { max-height: 360px; overflow-y: auto; color: var(--text); }
+.cm-peek-body :first-child { margin-top: 0; }
+.cm-peek-body :last-child { margin-bottom: 0; }
+.cm-peek-body a { color: var(--accent); }

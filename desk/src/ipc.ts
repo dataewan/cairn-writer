@@ -37,8 +37,10 @@ export type AskRequest = { title: string | null; outline: string[]; section: str
 export type AskPoint = { kind: string; title: string; text: string; research: string; notes: string[] };
 export const askSize = (request: AskRequest) => invoke<{ notes: number; words: number }>("ask_size", { request });
 export const askClaude = (request: AskRequest) => invoke<AskPoint[]>("ask_claude", { request });
-export const loadAsks = () => invoke<string>("load_asks");
-export const saveAsks = (json: string) => invoke<void>("save_asks", { json });
+/** Small JSON stores kept in the app's data folder. */
+export type Store = "asks" | "shelf";
+export const loadStore = (name: Store) => invoke<string>("load_store", { name });
+export const saveStore = (name: Store, json: string) => invoke<void>("save_store", { name, json });
 export const editAskInstructions = () => invoke<void>("edit_ask_instructions");
 
 export type SearchHit = NoteSummary & { snippet: string };

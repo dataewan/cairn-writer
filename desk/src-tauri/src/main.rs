@@ -246,16 +246,26 @@ async fn ask_claude(app: State<'_, App>, request: ask::Request) -> Res<Vec<ask::
     .map_err(err)?
 }
 
-/// The saved Ask Claude history, as JSON written by the UI (`[]` if there's none yet).
+/// App state the UI keeps as JSON in the data folder: the Ask Claude history and the shelf.
+const STORES: &[&str] = &["asks", "shelf"];
+
+fn store_path(name: &str) -> Res<PathBuf> {
+    if !STORES.contains(&name) {
+        return Err(format!("unknown store {name}"));
+    }
+    Ok(data_dir().join(format!("{name}.json")))
+}
+
+/// A saved store's JSON, or `[]` if there's none yet.
 #[tauri::command]
-fn load_asks() -> String {
-    std::fs::read_to_string(data_dir().join("asks.json")).unwrap_or_else(|_| "[]".into())
+fn load_store(name: String) -> Res<String> {
+    Ok(std::fs::read_to_string(store_path(&name)?).unwrap_or_else(|_| "[]".into()))
 }
 
 #[tauri::command]
-fn save_asks(json: String) -> Res<()> {
+fn save_store(name: String, json: String) -> Res<()> {
+    let path = store_path(&name)?;
     std::fs::create_dir_all(data_dir()).map_err(err)?;
-    let path = data_dir().join("asks.json");
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, json).map_err(err)?;
     std::fs::rename(tmp, path).map_err(err)
@@ -399,7 +409,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_desks, create_desk, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, load_asks, save_asks, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_desks, create_desk, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, load_store, save_store, note_body, read_file, write_file])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Desk");
 }
