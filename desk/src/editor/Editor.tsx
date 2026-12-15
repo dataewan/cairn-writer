@@ -11,13 +11,17 @@ import { moveSectionSteps, writingKeymap } from "./commands";
 import { linkCompletion, type NotesRef } from "./extensions";
 import { linkClicks, livePreview } from "./livePreview";
 import { tables } from "./tables";
-import { peeks, togglePeekAtCursor } from "./peek";
+import { noteLinkAtCursor, peeks, togglePeekAtCursor } from "./peek";
 import { ownSectionText } from "./structure";
 
 /** What the suggestions panel can do to the open document. */
 export type EditorApi = {
   /** Where the cursor is, for the back/forward history. */
   cursor: () => number | null;
+  /** The selected text, or "" if nothing is selected. */
+  selection: () => string;
+  /** The note linked where the cursor is, if any. */
+  linkAtCursor: () => string | null;
   insertLink: (id: string, title: string) => void;
   insert: (text: string) => void;
   /** Puts the cursor at the start of a 1-based line and scrolls to it. */
@@ -51,6 +55,8 @@ type Props = {
   onJump: (from: number, to: number) => void;
   onBack: () => void;
   onForward: () => void;
+  /** Put a note on the shelf. */
+  onShelve: (id: string) => void;
   /** Follow a link's destination; returns false if it isn't one the app can open. */
   onFollow: (url: string) => boolean;
   /** The text of the section around the cursor, the whole document, and the cursor's 1-based line. */
@@ -58,7 +64,7 @@ type Props = {
   api: React.RefObject<EditorApi | null>;
 };
 
-export default function Editor({ path, notes, diskVersion, goto, onFollow, onContext, onJump, onBack, onForward, api }: Props) {
+export default function Editor({ path, notes, diskVersion, goto, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // What the file held when we last read or saved it; saving checks the disk still matches.
@@ -68,6 +74,8 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
   const [error, setError] = useState<string | null>(null);
   const followRef = useRef(onFollow);
   followRef.current = onFollow;
+  const shelveRef = useRef(onShelve);
+  shelveRef.current = onShelve;
   const context = useRef(onContext);
   context.current = onContext;
   const reportContext = (state: EditorState) => {
@@ -155,6 +163,7 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
                 title: (id) => notes.current.get(id)?.title,
                 body: (id) => ipc.noteBody(id),
                 open: (id) => followRef.current(`./${id}.md`),
+                shelve: (id) => shelveRef.current(id),
               }),
               linkClicks((url) => followRef.current(url)),
               syntaxHighlighting(highlight),
@@ -222,6 +231,11 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
 
   api.current = {
     cursor: () => view.current?.state.selection.main.head ?? null,
+    selection: () => {
+      const s = view.current?.state;
+      return s ? s.sliceDoc(s.selection.main.from, s.selection.main.to) : "";
+    },
+    linkAtCursor: () => (view.current ? noteLinkAtCursor(view.current.state) : null),
     insertLink: (id, title) => api.current?.insert(`[${title}](./${id}.md)`),
     // An ordinary selection change, so a long jump is recorded in the back/forward history.
     gotoLine: (line) => {

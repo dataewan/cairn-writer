@@ -100,7 +100,7 @@ All edits arrive as uncommitted changes. You review them with `git diff`, then c
 
 The desk is a writing app built around a Markdown editor, with your Zettelkasten alongside.
 
-The editor is always in the middle. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P opens any note or desk by title.
+The editor is always in the middle; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P opens any note or desk by title.
 
 ```
 ┌──┬──────────────────┬──────────────────────────────────────┐
@@ -120,7 +120,7 @@ The editor is always in the middle. A narrow **activity bar** on the left switch
 | ⌕ Explore | ⌃⌥3 | Full-text search inside notes (every word must match), and the current note's links and backlinks (or a desk's linked notes). Read a note in place with *More*, link it, or open it |
 | ✦ Related | ⌃⌥4 | Notes related to the section being written, from local embeddings |
 | ? Ask | ⌃⌥5, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
-| ◫ Shelf | ⌃⌥6 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions |
+| ◫ Shelf | ⌃⌥6 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions. *Ask Claude* here asks about the shelved notes together: connections, similarities, tensions and things to research (instructions in `ask-shelf.md`) |
 
 **Files**
 - New notes and desks can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
@@ -130,6 +130,8 @@ The editor is always in the middle. A narrow **activity bar** on the left switch
 - **Live preview:** Markdown syntax is hidden except on the line you're editing, so headings, emphasis and links read as formatted text.
 - **Formatting:** ⌘B, ⌘I, ⌘E, ⌘1–⌘6 for the six heading levels and ⌘0 for plain text; lists continue on Enter.
 - **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
+- **New notes from the text:** ⌘⇧N asks for a title, makes the note and links it at the cursor. With text selected, a short selection becomes the title, and a longer one moves into the new note and is replaced by the link.
+- **Shelving while reading:** ⌘⇧S (or *Shelve* in the header, or in an inline note box) shelves the open note, or in a desk the note linked at the cursor.
 - **Bringing notes in:** click a note card in any panel to link it at the cursor, or drag it into the text to link it where you drop it (↗ on the card opens the note). A ⌄ after each link to a note, or ⌘⇧E, shows the note's text in a box under the paragraph; *Copy in* pastes it below to rewrite.
 - **Links:** ⌘K or `[[` searches notes and inserts `[title](./id.md)`. Clicking a link opens it everywhere in the app: notes in the editor, web and email links in the system browser. In the editor, arrow into a link to edit it; ⌘-click always opens it.
 - **Moving:** ⌥↑/⌥↓ moves a paragraph or list item, or on a heading its whole section; ⌥⇧↑/⌥⇧↓ moves a section with its subsections, within its parent. A collapsed section stays collapsed as it moves.
@@ -147,7 +149,7 @@ The editor is always in the middle. A narrow **activity bar** on the left switch
 - *Ask Claude* (or ⌘⇧K) sends the current section, the document's outline and the related notes shown in the panel to Claude, through the `claude` CLI with no tools, using the person's own login. Private notes are never sent, and the button says how much will be sent.
 - What Claude is asked for is in `~/Library/Application Support/cairn/ask.md` (*Edit* opens it). By default it returns 4–6 points: ideas, gaps, counter-arguments and things to research, each citing the notes it draws on. Kinds are whatever the instructions name; the app only fixes the output format.
 - Each point can be saved as a new note (linked to its sources), have its sources linked at the cursor, or be dismissed. Nothing goes into the draft unless chosen.
-- Every ask is kept: running asks carry on when you switch views (the ? icon shows a dot), and an *Earlier* list reopens past results, with *Go to section* jumping back to the heading. The last 50 are saved in `asks.json` in the app's data folder.
+- Each ask shows as a collapsible lozenge (section, time, number of points) holding its points; the newest is open. Running asks carry on when you switch views (the ? icon shows a dot); older asks sit collapsed below, and *Go to section* jumps back to the heading. The last 50 are saved in `asks.json` in the app's data folder.
 - `ask_model` in `desk.json` picks the model (e.g. `"sonnet"`); otherwise it's Claude Code's default.
 
 **Later**

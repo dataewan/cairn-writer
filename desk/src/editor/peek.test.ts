@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { closePeek, peekField, togglePeek } from "./peek";
 
-const field = peekField({ title: () => "T", body: async () => "", open: () => {} });
+const field = peekField({ title: () => "T", body: async () => "", open: () => {}, shelve: () => {} });
 
 function open(state: EditorState) {
   const found: { pos: number; id: string }[] = [];

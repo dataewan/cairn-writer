@@ -198,20 +198,6 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .activity button { position: relative; }
 .activity .busy { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
-.job { margin-top: 14px; }
-.job-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.job-head h3 { margin: 0; font-size: 14px; }
-.job > .small { margin: 2px 0 8px; }
-.jobs { list-style: none; margin: 0; padding: 0; }
-.jobs li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 3px 6px; border-radius: 6px; }
-.jobs li:hover { background: var(--accent-soft); }
-.job-row { display: flex; gap: 8px; text-align: left; padding: 0; min-width: 0; }
-.job-row .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.job-row .date { color: var(--muted); font-size: 11px; }
-.jobs .doc { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jobs .remove { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); opacity: 0; padding: 0 4px; }
-.jobs li:hover .remove { opacity: 1; }
-.jobs .remove:hover { color: var(--danger); }
 
 /* Shelf and draggable cards */
 .note-card[draggable="true"] { cursor: grab; }
@@ -230,3 +216,34 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .cm-peek-body :first-child { margin-top: 0; }
 .cm-peek-body :last-child { margin-bottom: 0; }
 .cm-peek-body a { color: var(--accent); }
+.shelf-ask { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* Resizable panel */
+.app.with-panel { grid-template-columns: 44px var(--panel-width, 300px) minmax(420px, 1fr); }
+.panel { position: relative; }
+.resizer { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 5; }
+.resizer:hover, body.resizing .resizer { background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
+body.resizing { cursor: col-resize; user-select: none; }
+
+/* Ask results as lozenges */
+.lozenges { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lozenge { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+.lozenge.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.lozenge.running .chevron { animation: pulse 1.2s ease-in-out infinite; }
+.lozenge.error { border-style: dashed; }
+.lozenge-head { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; cursor: pointer; }
+.lozenge-head:hover { background: var(--accent-soft); }
+.lozenge-head .chevron { color: var(--accent); width: 10px; }
+.lozenge-head .what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lozenge-head .what strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lozenge-head .remove { color: var(--muted); opacity: 0; padding: 0 2px; }
+.lozenge-head:hover .remove { opacity: 1; }
+.lozenge-head .remove:hover { color: var(--danger); }
+.lozenge-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.lozenge-body .goto { align-self: flex-start; }
+.lozenge-body .point { background: var(--panel); border-color: transparent; }
+
+/* New note prompt and confirmations */
+.new-note p { margin: 0; padding: 6px 14px 10px; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 6px 14px; border-radius: 16px; font-size: 13px; z-index: 20; box-shadow: 0 6px 20px rgb(0 0 0 / 0.2); }
+.crumb .created { font-weight: 400; color: var(--muted); margin-left: 10px; }

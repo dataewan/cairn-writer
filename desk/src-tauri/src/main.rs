@@ -273,8 +273,9 @@ fn save_store(name: String, json: String) -> Res<()> {
 
 /// Opens the Ask Claude instructions in a text editor.
 #[tauri::command]
-fn edit_ask_instructions() -> Res<()> {
-    let path = ask::instructions_path(&data_dir())?;
+fn edit_ask_instructions(mode: Option<String>) -> Res<()> {
+    let mode = if mode.as_deref() == Some("shelf") { ask::Mode::Shelf } else { ask::Mode::Section };
+    let path = ask::instructions_path(&data_dir(), mode)?;
     std::process::Command::new("open").arg("-t").arg(path).status().map_err(err)?;
     Ok(())
 }

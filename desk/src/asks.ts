@@ -5,6 +5,8 @@ import * as ipc from "./ipc";
 
 export type AskJob = {
   id: string;
+  /** About a section of the draft, or the notes on the shelf. Older saved asks have none: section. */
+  mode?: ipc.AskMode;
   /** When it was asked, as an ISO timestamp. */
   at: string;
   path: string;
@@ -53,7 +55,7 @@ export function useAsks() {
   /** Starts an ask and returns its id; the job updates itself when Claude answers. */
   const ask = (request: ipc.AskRequest, meta: { path: string; docTitle: string; heading: string }): string => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const job: AskJob = { id, at: new Date().toISOString(), ...meta, status: "running", points: [], made: {}, dismissed: [] };
+    const job: AskJob = { id, mode: request.mode ?? "section", at: new Date().toISOString(), ...meta, status: "running", points: [], made: {}, dismissed: [] };
     setJobs((js) => [job, ...js].slice(0, KEEP));
     ipc.askClaude(request).then(
       (points) => update(id, { status: "done", points }),

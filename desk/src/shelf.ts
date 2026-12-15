@@ -27,6 +27,8 @@ export function useShelf() {
     has: (id: string) => ids.includes(id),
     /** Puts a note on top of the shelf, or takes it off if it's already there. */
     toggle: (id: string) => setIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [id, ...s])),
+    /** Puts a note on top of the shelf (it stays if it's already there). */
+    add: (id: string) => setIds((s) => (s.includes(id) ? s : [id, ...s])),
     remove: (id: string) => setIds((s) => s.filter((x) => x !== id)),
     clear: () => setIds([]),
   };

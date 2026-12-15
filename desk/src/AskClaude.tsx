@@ -56,7 +56,6 @@ type Props = {
 
 export default function AskClaude({ section, doc, path, docTitle, related, notes, editor, asks, shelf, selected, onSelect, trigger, onOpen, onGoto }: Props) {
   const [size, setSize] = useState<{ notes: number; words: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [, tick] = useState(0);
 
   const request = (): ipc.AskRequest => ({ ...outlineOf(doc), section, notes: related });
@@ -80,7 +79,6 @@ export default function AskClaude({ section, doc, path, docTitle, related, notes
     if (trigger) askRef.current();
   }, [trigger]);
 
-  const job = asks.jobs.find((j) => j.id === selected) ?? asks.jobs[0];
   const running = asks.jobs.some((j) => j.status === "running");
 
   // Show how long a running ask has been going.
@@ -90,6 +88,53 @@ export default function AskClaude({ section, doc, path, docTitle, related, notes
     return () => window.clearInterval(timer);
   }, [running]);
 
+  return (
+    <section className="ask">
+      <div className="ask-bar">
+        <button className="ask-button" disabled={!section.trim() || !path} onClick={ask} title="Ask Claude about this section (⌘⇧K)">
+          Ask Claude
+        </button>
+        <button className="link" onClick={() => ipc.editAskInstructions()} title="Edit what Claude is asked for">
+          Edit
+        </button>
+      </div>
+      {size && (
+        <p className="muted small" title="What will be sent to Claude. Private notes never are.">
+          Section{size.notes ? ` + ${size.notes} note${size.notes === 1 ? "" : "s"}` : ""} · {size.words.toLocaleString()} words
+        </p>
+      )}
+      <ul className="lozenges">
+        {asks.jobs.map((j, i) => (
+          <JobDetail key={j.id} job={j} open={i === 0 || j.id === selected} notes={notes} editor={editor} asks={asks} shelf={shelf} onOpen={onOpen} onGoto={onGoto} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type DetailProps = {
+  job: AskJob;
+  notes: Map<string, ipc.NoteSummary>;
+  editor: React.RefObject<EditorApi | null>;
+  asks: ReturnType<typeof useAsks>;
+  shelf: Shelf;
+  onOpen: (note: ipc.NoteSummary) => void;
+  /** Reopen a section ask's document at its section; left out where that makes no sense. */
+  onGoto?: (job: AskJob) => void;
+  /** Whether it starts expanded. */
+  open?: boolean;
+};
+
+/** One ask: what it was about, its status, and its points with their actions. */
+/** One ask as a collapsible lozenge: what it was about, then its points and their actions. */
+export function JobDetail({ job, notes, editor, asks, shelf, onOpen, onGoto, open = false }: DetailProps) {
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(open);
+  useEffect(() => {
+    if (open) setExpanded(true);
+  }, [open]);
+  const shown = job.points.filter((_, i) => !job.dismissed.includes(i)).length;
+  const status = job.status === "running" ? `asking… ${Math.round((Date.now() - Date.parse(job.at)) / 1000)}s` : job.status === "error" ? "failed" : `${shown} point${shown === 1 ? "" : "s"}`;
   const makeNote = async (j: AskJob, i: number) => {
     try {
       const note = await ipc.createNote(j.points[i].title, noteBody(j.points[i], notes));
@@ -108,106 +153,84 @@ export default function AskClaude({ section, doc, path, docTitle, related, notes
   };
 
   return (
-    <section className="ask">
-      <div className="ask-bar">
-        <button className="ask-button" disabled={!section.trim() || !path} onClick={ask} title="Ask Claude about this section (⌘⇧K)">
-          Ask Claude
-        </button>
-        <button className="link" onClick={() => ipc.editAskInstructions()} title="Edit what Claude is asked for">
-          Edit
+    <li className={`lozenge ${expanded ? "open" : ""} ${job.status}`}>
+      <div className="lozenge-head" onClick={() => setExpanded((e) => !e)} title={expanded ? "Collapse" : "Expand"}>
+        <span className="chevron">{expanded ? "▾" : "▸"}</span>
+        <span className="what">
+          <strong>{job.heading}</strong>
+          <span className="muted small">
+            {job.docTitle} · {when(job.at)} · {status}
+          </span>
+        </span>
+        <button
+          className="remove"
+          title="Remove from history"
+          onClick={(e) => {
+            e.stopPropagation();
+            asks.remove(job.id);
+          }}
+        >
+          ×
         </button>
       </div>
-      {size && (
-        <p className="muted small" title="What will be sent to Claude. Private notes never are.">
-          Section{size.notes ? ` + ${size.notes} note${size.notes === 1 ? "" : "s"}` : ""} · {size.words.toLocaleString()} words
-        </p>
-      )}
-      {error && <p className="error small">{error}</p>}
-
-      {job && (
-        <div className="job">
-          <div className="job-head">
-            <h3>{job.heading}</h3>
-            <button className="link small" onClick={() => onGoto(job)} title={`Open ${job.docTitle} at this section`}>
-              Go to section
-            </button>
-          </div>
-          <p className="muted small">
-            {job.docTitle} · {when(job.at)}
-          </p>
-          {job.status === "running" && <p className="muted small">Asking Claude… {Math.round((Date.now() - Date.parse(job.at)) / 1000)}s</p>}
-          {job.status === "error" && <p className="error small">{job.error}</p>}
-          {job.status === "done" && job.points.length === 0 && <p className="muted small">Claude had nothing to add.</p>}
-          <ul className="points">
-            {job.points.map((p, i) =>
-              job.dismissed.includes(i) ? null : (
-                <li key={i} className="point">
-                  <div className="top">
-                    <span className={`kind kind-${p.kind.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{p.kind}</span>
-                    <strong>{p.title}</strong>
-                  </div>
-                  <p>{p.text}</p>
-                  {p.research && <p className="research">Read: {p.research}</p>}
-                  {p.notes.length > 0 && (
-                    <p className="sources">
-                      {p.notes.map((id) => {
-                        const n = notes.get(id);
-                        return n ? (
-                          <button key={id} className="source" title="Open · drag into the text to link" draggable onDragStart={(e) => dragLink(e, n)} onClick={() => onOpen(n)}>
-                            {n.title}
-                          </button>
-                        ) : null;
-                      })}
-                    </p>
+      {expanded && (
+      <div className="lozenge-body">
+        {error && <p className="error small">{error}</p>}
+        {onGoto && (job.mode ?? "section") === "section" && (
+          <button className="link small goto" onClick={() => onGoto(job)} title={`Open ${job.docTitle} at this section`}>
+            Go to section
+          </button>
+        )}
+        {job.status === "error" && <p className="error small">{job.error}</p>}
+        {job.status === "done" && job.points.length === 0 && <p className="muted small">Claude had nothing to add.</p>}
+        <ul className="points">
+          {job.points.map((p, i) =>
+            job.dismissed.includes(i) ? null : (
+              <li key={i} className="point">
+                <div className="top">
+                  <span className={`kind kind-${p.kind.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{p.kind}</span>
+                  <strong>{p.title}</strong>
+                </div>
+                <p>{p.text}</p>
+                {p.research && <p className="research">Read: {p.research}</p>}
+                {p.notes.length > 0 && (
+                  <p className="sources">
+                    {p.notes.map((id) => {
+                      const n = notes.get(id);
+                      return n ? (
+                        <button key={id} className="source" title="Open · drag into the text to link" draggable onDragStart={(e) => dragLink(e, n)} onClick={() => onOpen(n)}>
+                          {n.title}
+                        </button>
+                      ) : null;
+                    })}
+                  </p>
+                )}
+                <div className="buttons">
+                  {job.made[i] && notes.get(job.made[i]) ? (
+                    <button onClick={() => onOpen(notes.get(job.made[i])!)}>Note saved ↗</button>
+                  ) : (
+                    <button onClick={() => makeNote(job, i)} title="Save this point as a new note">
+                      Make a note
+                    </button>
                   )}
-                  <div className="buttons">
-                    {job.made[i] && notes.get(job.made[i]) ? (
-                      <button onClick={() => onOpen(notes.get(job.made[i])!)}>Note saved ↗</button>
-                    ) : (
-                      <button onClick={() => makeNote(job, i)} title="Save this point as a new note">
-                        Make a note
-                      </button>
-                    )}
-                    {p.notes.length > 0 && (
-                      <button onClick={() => linkSources(p)} title="Insert links to these notes at the cursor">
-                        Link
-                      </button>
-                    )}
-                    {p.notes.some((id) => notes.has(id) && !shelf.has(id)) && (
-                      <button onClick={() => p.notes.filter((id) => notes.has(id) && !shelf.has(id)).forEach(shelf.toggle)} title="Put these notes on the shelf">
-                        Shelve
-                      </button>
-                    )}
-                    <button onClick={() => asks.dismiss(job.id, i)}>Dismiss</button>
-                  </div>
-                </li>
-              ),
-            )}
-          </ul>
-        </div>
+                  {p.notes.length > 0 && (
+                    <button onClick={() => linkSources(p)} title="Insert links to these notes at the cursor">
+                      Link
+                    </button>
+                  )}
+                  {p.notes.some((id) => notes.has(id) && !shelf.has(id)) && (
+                    <button onClick={() => p.notes.filter((id) => notes.has(id) && !shelf.has(id)).forEach(shelf.toggle)} title="Put these notes on the shelf">
+                      Shelve
+                    </button>
+                  )}
+                  <button onClick={() => asks.dismiss(job.id, i)}>Dismiss</button>
+                </div>
+              </li>
+            ),
+          )}
+        </ul>
+      </div>
       )}
-
-      {asks.jobs.length > 1 && (
-        <>
-          <h2>Earlier</h2>
-          <ul className="jobs">
-            {asks.jobs
-              .filter((j) => j.id !== job?.id)
-              .map((j) => (
-                <li key={j.id}>
-                  <button className="job-row" onClick={() => onSelect(j.id)}>
-                    <span className="title">{j.heading}</span>
-                    <span className="date">{j.status === "running" ? "…" : j.status === "error" ? "failed" : when(j.at)}</span>
-                  </button>
-                  <span className="muted small doc">{j.docTitle}</span>
-                  <button className="remove" title="Remove from history" onClick={() => asks.remove(j.id)}>
-                    ×
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </>
-      )}
-    </section>
+    </li>
   );
 }

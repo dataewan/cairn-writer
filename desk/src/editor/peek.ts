@@ -13,6 +13,7 @@ export type PeekActions = {
   title: (id: string) => string | undefined;
   body: (id: string) => Promise<string>;
   open: (id: string) => void;
+  shelve: (id: string) => void;
 };
 
 /**
@@ -71,6 +72,7 @@ class PeekWidget extends WidgetType {
       view.dispatch({ changes: { from: at, insert: `\n\n${text}` }, effects: closePeek.of(this.id), selection: { anchor: at + 2 }, scrollIntoView: true });
       view.focus();
     });
+    button("Shelve", "Put this note on the shelf (⌘⇧S)", () => this.actions.shelve(this.id));
     button("Open", "Open this note", () => this.actions.open(this.id));
     button("Close", "Close (⌘⇧E)", () => view.dispatch({ effects: closePeek.of(this.id) }));
     head.append(title, buttons);
@@ -176,6 +178,13 @@ const toggles = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations },
 );
+
+/** The note linked where the cursor is, if any. */
+export function noteLinkAtCursor(state: EditorState): string | null {
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  return noteLinks(state, line.from, line.to).find((l) => l.from <= head && head <= l.to)?.id ?? null;
+}
 
 /** ⌘⇧E: open or close the peek for the link at the cursor (or the first link in the paragraph). */
 export const togglePeekAtCursor = (view: EditorView): boolean => {

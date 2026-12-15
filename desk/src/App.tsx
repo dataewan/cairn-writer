@@ -5,6 +5,8 @@ import AskClaude from "./AskClaude";
 import { useAsks, type AskJob } from "./asks";
 import { useShelf } from "./shelf";
 import ShelfView from "./views/ShelfView";
+import NewNote from "./NewNote";
+import { formatNoteTime, noteTime } from "./dates";
 import QuickOpen, { type Openable } from "./QuickOpen";
 import Editor, { type EditorApi } from "./editor/Editor";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
@@ -19,6 +21,7 @@ import RelatedView from "./views/RelatedView";
 const LAST_OPEN = "cairn.lastOpen";
 const LAST_VIEW = "cairn.view";
 const RECENT_SHOWN = 12;
+const PANEL_WIDTH = "cairn.panelWidth";
 
 function stored<T>(key: string, fallback: T): T {
   try {
@@ -59,6 +62,10 @@ export default function App() {
   const asks = useAsks();
   const shelf = useShelf();
   const [askSelected, setAskSelected] = useState<string | null>(null);
+  /** The selection when ⌘⇧N was pressed, while the new-note prompt is open. */
+  const [newNote, setNewNote] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [panelWidth, setPanelWidth] = useState<number>(stored(PANEL_WIDTH, 300));
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   // The editor reads notes through a ref so new notes show up without rebuilding it.
@@ -137,8 +144,23 @@ export default function App() {
     if (opened && historyRef.current.index < 0) setHistory(visit(emptyHistory, null, { ...opened, pos: 0 }));
   }, [opened]);
 
-  const keys = useRef({ navigate, togglePanel, showView });
-  keys.current = { navigate, togglePanel, showView };
+  /** Brief confirmation at the bottom of the editor. */
+  const say = (text: string) => {
+    setToast(text);
+    window.setTimeout(() => setToast((t) => (t === text ? null : t)), 2000);
+  };
+
+  /** ⌘⇧S: shelve the open note, or (in a desk) the note linked at the cursor. */
+  const shelveHere = () => {
+    const id = (opened?.note && !deskName(opened.path) ? opened.note : null) ?? editor.current?.linkAtCursor() ?? null;
+    const note = id ? notesById.get(id) : undefined;
+    if (!note) return say("Put the cursor on a link to a note to shelve it");
+    shelf.add(note.id);
+    say(`Shelved “${note.title}”`);
+  };
+
+  const keys = useRef({ navigate, togglePanel, showView, shelveHere });
+  keys.current = { navigate, togglePanel, showView, shelveHere };
 
   // App-wide shortcuts. The editor lets these through (it handles ⌘[ and ⌘] itself).
   useEffect(() => {
@@ -157,6 +179,10 @@ export default function App() {
       if (e.shiftKey && e.key.toLowerCase() === "k") {
         k.showView("ask");
         setAskTrigger(Date.now());
+      } else if (e.shiftKey && e.key.toLowerCase() === "n") {
+        if (editor.current) setNewNote(editor.current.selection());
+      } else if (e.shiftKey && e.key.toLowerCase() === "s") {
+        k.shelveHere();
       } else if (!e.shiftKey && e.key.toLowerCase() === "p") {
         setQuickOpen(true);
       } else if (e.key === "\\") {
@@ -209,6 +235,14 @@ export default function App() {
     return () => document.removeEventListener("click", onClick, true);
   }, []);
 
+  /** ⌘⇧N: makes a note and links it where the cursor is, replacing any selection. */
+  const createLinkedNote = async (title: string, body?: string) => {
+    const note = await ipc.createNote(title, body);
+    setNotes(await ipc.listNotes());
+    editor.current?.insert(`[${title.trim()}](./${note.id}.md)`);
+    say(`Made “${title}”`);
+  };
+
   const createNote = async (title: string) => {
     const note = await ipc.createNote(title);
     setNotes(await ipc.listNotes());
@@ -259,10 +293,11 @@ export default function App() {
 
   const currentDesk = opened ? deskName(opened.path) : null;
   const currentNote = opened?.note ? notesById.get(opened.note) : undefined;
+  const created = currentNote && !currentDesk ? noteTime(currentNote.id) : null;
   const viewLabel = VIEWS.find((v) => v.id === view)?.label;
 
   return (
-    <div className={view ? "app with-panel" : "app"}>
+    <div className={view ? "app with-panel" : "app"} style={{ "--panel-width": `${panelWidth}px` } as React.CSSProperties}>
       <ActivityBar
         active={view}
         busy={asks.jobs.some((j) => j.status === "running") ? ["ask"] : []}
@@ -271,6 +306,7 @@ export default function App() {
       />
       {view && (
         <aside className="panel">
+          <Resizer width={panelWidth} onChange={setPanelWidth} />
           <header className="panel-head">
             <h2>{viewLabel}</h2>
             <button className="close" title="Hide panel (⌘\)" onClick={() => chooseView(view)}>
@@ -295,7 +331,18 @@ export default function App() {
           )}
           {view === "explore" && <ExploreView current={opened?.note} doc={context.doc} notes={notesById} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
           {view === "related" && <RelatedView related={related} section={context.section} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
-          {view === "shelf" && <ShelfView shelf={shelf} notes={notesById} onOpen={openNote} onLink={linkNote} />}
+          {view === "shelf" && (
+            <ShelfView
+              shelf={shelf}
+              notes={notesById}
+              asks={asks}
+              editor={editor}
+              path={opened?.path ?? null}
+              docTitle={opened ? titleOf(opened.path) : ""}
+              onOpen={openNote}
+              onLink={linkNote}
+            />
+          )}
           {view === "ask" && (
             <div className="view">
               <AskClaude
@@ -339,8 +386,14 @@ export default function App() {
                 {currentDesk ? "Desk · " : ""}
                 {titleOf(opened.path)}
                 {currentNote?.private && " 🔒"}
+                {created && <span className="created">{formatNoteTime(created)}</span>}
               </span>
               <div className="actions">
+                {currentNote && !currentDesk && (
+                  <button className={shelf.has(currentNote.id) ? "toggle on" : "toggle"} title="Shelve this note (⌘⇧S)" onClick={() => shelf.toggle(currentNote.id)}>
+                    {shelf.has(currentNote.id) ? "On the shelf" : "Shelve"}
+                  </button>
+                )}
                 <button className={help ? "toggle on" : "toggle"} title="Keyboard shortcuts" onClick={() => setHelp((h) => !h)}>
                   Shortcuts
                 </button>
@@ -363,6 +416,10 @@ export default function App() {
               diskVersion={diskVersion}
               goto={goto}
               onFollow={(url) => followRef.current(url)}
+              onShelve={(id) => {
+                shelf.add(id);
+                say(`Shelved “${notesById.get(id)?.title ?? id}”`);
+              }}
               onContext={(section, doc, line) => setContext({ section, doc, line })}
               onJump={(from, to) => opened && setHistory((h) => visit(h, { ...opened, pos: from }, { ...opened, pos: to }))}
               onBack={() => navigate(-1)}
@@ -376,6 +433,8 @@ export default function App() {
           </div>
         )}
       </main>
+      {toast && <div className="toast">{toast}</div>}
+      {newNote !== null && <NewNote selection={newNote} onCreate={createLinkedNote} onClose={() => setNewNote(null)} />}
       {quickOpen && <QuickOpen items={openables} onOpen={(item) => (item.note ? openNote(item.note) : show({ path: item.path }))} onClose={() => setQuickOpen(false)} />}
     </div>
   );
@@ -398,5 +457,32 @@ const SHORTCUTS: [string, string][] = [
   ["⌘⇧.", "collapse everything to headings, or expand all"],
   ["⌘[  ⌘]", "back and forward to where you were"],
   ["⌘⇧K", "Ask Claude about this section"],
+  ["⌘⇧N", "new note, linked at the cursor (selected text moves into it)"],
+  ["⌘⇧S", "shelve the open note, or the note linked at the cursor"],
+  ["drag the panel's edge", "resize it"],
   ["⌘S", "save (it also saves as you type)"],
 ];
+
+/** The panel's right edge: drag to resize it. The width is remembered. */
+function Resizer({ width, onChange }: { width: number; onChange: (w: number) => void }) {
+  const start = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = width;
+    let last = w0;
+    const move = (m: PointerEvent) => {
+      last = Math.min(700, Math.max(220, w0 + m.clientX - x0));
+      onChange(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing");
+      store(PANEL_WIDTH, last);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    document.body.classList.add("resizing");
+  };
+  return <div className="resizer" onPointerDown={start} onDoubleClick={() => (onChange(300), store(PANEL_WIDTH, 300))} title="Drag to resize · double-click to reset" />;
+}
