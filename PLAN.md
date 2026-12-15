@@ -4,9 +4,9 @@ An editing desk for a maintained Zettelkasten, plus AI-assisted maintenance.
 
 ## 1. Principles
 
-- **The vault stays exactly as it is.** It is one flat folder of Markdown notes in Git (`~/Desktop/zettelkasten`), edited in Neovim. Nothing in this project requires changing how notes are written.
-- **Build only what doesn't exist.** Neovim is the editor, Git is the version control and the review step, and Claude Code does maintenance. The one app is the **desk**: an outline where notes are arranged under headings and turned into writing.
-- **The desk never edits notes behind your back.** It reads notes and writes only desk files (`desks/*.md`). Every change to a note is either made by you in Neovim or proposed as a Git diff that you accept.
+- **The vault stays exactly as it is.** It is one flat folder of Markdown notes in Git (`~/Desktop/zettelkasten`), edited by hand (in the desk or any editor). Nothing in this project requires changing how notes are written.
+- **Build only what doesn't exist.** Git is the version control and the review step, and Claude Code does maintenance. The one app is the **desk**: an outline where notes are arranged under headings and turned into writing, with an editor for desks and notes.
+- **The desk never edits notes behind your back.** Notes change only when you edit them (in the desk or another editor) or accept a proposed Git diff. The desk's own actions (such as generating prose) write only to desk files (`cairn-*.md`).
 - **`.gitignore` marks a note as private.** Ignored notes stay on the machine. They appear locally in the CLI and on the desk, with a lock, but are never sent to a model (see §4).
 - **No database.** Notes are re-parsed in memory on startup and on change. The only cached derived data is embeddings, stored in a file keyed by content hash.
 
@@ -92,68 +92,50 @@ An `AGENTS.md` in the vault (installed from `cairn-kit/`) describes the conventi
 - **`/research [topic]`** — looks at clusters, orphans and dangling links to suggest gaps, open questions and things to read.
 - **`/tidy`** — runs `cairn lint` and proposes fixes.
 
-All edits arrive as uncommitted changes. You review them with `git diff` or in Neovim, then commit or discard.
+All edits arrive as uncommitted changes. You review them with `git diff`, then commit or discard.
 
-### C. The desk (Tauri v2 + Rust + TypeScript)
+### C. The desk (Tauri v2 + Rust + TypeScript + CodeMirror)
 
-The desk is a **single top-to-bottom column**: an outline of headings with note cards placed among them. There's no 2D canvas. A card's position is simply its place in the outline, so the desk file stores everything and nothing else needs saving.
+The desk is a writing app built around a Markdown editor, with your Zettelkasten alongside.
 
 ```
-┌──────────────┬──────────────────────────────────┬────────────────┐
-│ Vault        │ Desk (one column)              ╭╮│ Draft          │
-│ search /     │ # Attention essay              ││ │ preview of the │
-│ filter /     │ ## The problem                 ││ │ desk file;     │
-│ suggested    │   [card] attention residue ────╯│ │ click → nvim   │
-│              │   [card] context switching ──╮  │ │                │
-│              │   ¶ prose…                   │  │ │                │
-│              │ ### A subtopic               │  │ │                │
-│              │   [card] nelson funnel ──────╯  │ │                │
-│              │ ## Why it matters               │ │                │
-└──────────────┴─────────────────────────────────┴─┴────────────────┘
-                          link arcs in the margin ↑
+┌──────────────┬───────────────────────────────────────┬─────────────────┐
+│ Desks        │ ▾ ## The problem                      │ From your notes │
+│ + new        │   Writing about attention, and how    │ related to “The │
+│              │   [context switching] costs…          │ problem”        │
+│ Notes        │   [attention residue] shows…          │ ┌─────────────┐ │
+│ search…      │ ▸ ## Why it matters  ⋯                │ │ title  date │ │
+│              │ ▾ ## What to do                       │ │ excerpt     │ │
+│              │   …                                   │ │ Link · More │ │
+└──────────────┴───────────────────────────────────────┴─────────────────┘
 ```
 
-Each desk is one Markdown file, `desks/<name>.md`, in a `desks/` subfolder of the vault. Each card is a comment line at its position in the heading hierarchy:
+**Files**
+- New notes and desks can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
+- A desk is one Markdown file, `cairn-<name>.md`, in the vault folder next to the notes, so links are ordinary `./id.md` links. Notes open in the same editor.
 
-```markdown
-# Attention essay
+**Editor**
+- **Live preview:** Markdown syntax is hidden except on the line you're editing, so headings, emphasis and links read as formatted text.
+- **Formatting:** ⌘B, ⌘I, ⌘E, ⌘1–⌘6 for the six heading levels and ⌘0 for plain text; lists continue on Enter.
+- **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
+- **Links:** ⌘K or `[[` searches notes and inserts `[title](./id.md)`. ⌘-click a link to open the note.
+- **Moving:** ⌥↑/⌥↓ moves a paragraph or list item, or on a heading its whole section; ⌥⇧↑/⌥⇧↓ moves a section with its subsections, within its parent. A collapsed section stays collapsed as it moves.
+- **Folding:** fold arrows beside headings; ⌘. collapses or expands the current section; ⌘⇧. collapses everything to headings, or expands all.
+- **Navigation:** ⌘[ and ⌘] (or the ← → buttons, or the mouse's back and forward buttons) go back and forward through where you've been: files you've opened and big jumps (10+ lines) within a file.
+- **Saving:** automatic, about half a second after typing stops. A save only happens if the file still holds what the editor last read. Otherwise the editor offers *Use the disk version* or *Keep mine*, so edits from other editors or agents are never lost.
 
-## The problem
-<!-- note: ../202011020900-attention-residue.md -->
-<!-- note: ../202010150800-context-switching.md -->
+**Suggestions**
+- The right-hand panel shows notes related to the section the cursor is in (the whole document if the section is very short). It uses the local embeddings from `cairn similar`, so nothing leaves the machine.
+- Notes the document already links to are left out.
+- Each suggestion can be inserted as a link at the cursor, or expanded to the full note.
+- The index builds in the background when the app starts and updates as notes change.
 
-Draft prose for this section...
-
-### A subtopic
-<!-- note: ../202104110932-nelson-funnel.md -->
-
-...
-```
-
-**Structure**
-- **Everything is read from the file.** Headings at any level (`#`–`####`) form the hierarchy. Each `<!-- note: … -->` line is a card, and its position among the headings and paragraphs is its position on the desk.
-- **Desk actions are text edits to that file.**
-  - Dragging a card moves its line.
-  - Dragging a heading moves its whole subtree: subheadings, cards and prose.
-  - Indenting or outdenting a heading changes its level.
-  - You can also add or rename a heading, drop a note from the sidebar to insert a card line, or insert generated prose.
-- **Drag and drop uses a sortable list, not a graph library** (e.g. dnd-kit). Moves are limited to valid positions within the hierarchy.
-
-**Display**
-- **Cards** show a note's title, date and the start of its text, and can be collapsed to one line. Clicking a card opens the note in your running Neovim (`nvim --server $SOCK --remote <path>`).
-- **Links between cards are drawn as arcs in the margin.** They use the existing links, labelled as described in §3, and give a sense of how far apart related material sits in the outline.
-- **The sidebar shows the vault**, with a *Suggested* group: notes that cards on the desk link to (or are linked from) but that aren't on the desk yet, plus `cairn similar` neighbours. Drag one in to place it.
-- **The draft pane is a rendered preview.** Neovim is the only prose editor; clicking a paragraph opens the desk file in Neovim at that line.
-
-**Writing and safety**
-- **Generation** writes prose for a section from the cards in it, including those in its subsections, and inserts it after them. Private notes are greyed out and skipped.
-- **Accepting a suggested link** between two cards asks Claude to write the link into the note, which appears as a Git diff.
-- **The desk file has two writers, so writes are careful.** Before every write, the desk re-reads the file and applies its change as a small edit to the current text, never as a rewrite of the whole file. If the target section changed since the desk last read it, the desk reloads instead of writing. Neovim with `autoread` picks up the desk's edits.
-- **Live updates:** a file watcher re-parses changed notes and the open desk file.
+**Later**
+- An optional *Ask Claude* action for richer suggestions (ideas, gaps, counter-arguments) on the current section. This sends text to Claude, so it's always explicit.
+- Generating prose for a section from the notes it links to.
 
 ## 5. Not in scope
 
-- An in-app note editor (Neovim does this).
 - A SQLite/FTS index (in-memory parsing plus ripgrep is enough at this size).
 - ULIDs or required frontmatter.
 - An LLM router or MCP client.
@@ -163,9 +145,9 @@ Draft prose for this section...
 1. **`core` + `cairn` CLI.** Parser with the link rules above, tested against the real vault, plus `backlinks`, `orphans`, `lint` and `graph --json`. *Done when* `cairn lint` on the real vault produces a list you agree with.
 2. **Maintenance.** Vault `AGENTS.md`, the `cairn guard` hook, `cairn new` and the `/new-note`, `/tidy` and `/research` skills.
 3. **Embeddings.** `cairn similar` and the `/connect` skill. *Done when* a `/connect` pass over 20 orphan notes yields links you'd actually keep.
-4. **Desk, read-only.** Tauri shell: vault sidebar, desk file rendered as an outline with cards, link arcs, open-in-Neovim, live reload.
-5. **Desk, writing.** Drag and drop of cards and headings, written back as small edits; draft preview with click-to-Neovim; generation per section.
-6. **Desk, suggestions.** Suggested group in the sidebar, and accepting suggested links.
+4. **Desk, read-only.** Tauri shell, desk outline with cards and link arcs, live reload. (Superseded: the outline column and arcs were replaced by the editor below.)
+5. **Desk, writing.** The editor: live preview, formatting, `[[` links, moving blocks and sections, folding, safe autosave; desks as `cairn-*.md`; suggestions from local embeddings.
+6. **Desk, generation.** *Ask Claude* suggestions and prose generation for a section.
 
 Milestones 1–3 are useful on their own, before any UI exists.
 
@@ -173,13 +155,15 @@ Milestones 1–3 are useful on their own, before any UI exists.
 
 Drafts will eventually be compiled into polished layouts, probably long-form documents and possibly presentations. The target layout isn't decided yet, so for now:
 - Desk files stay plain CommonMark: headings, paragraphs, images, links. They contain no syntax tied to a particular format.
-- The `note:` lines are HTML comments, so Pandoc and similar tools leave them out of the output.
-- A presentation is just another desk file built the same way (e.g. `desks/attention-talk.md`), where sections become slides.
+- A presentation is just another desk file built the same way (e.g. `cairn-attention-talk.md`), where sections become slides.
 - Likely tools when the time comes: Pandoc or Typst for long-form documents, and Marp or Slidev for presentations. All of them take Markdown, so nothing built now needs redoing.
 
 ## 8. Decisions
 
 - **Privacy:** respect `.gitignore` (§4A). One consequence is that private notes aren't version-controlled either. If a note should be in Git but kept away from models, add a separate `.cairnignore` later using the same syntax.
-- **Desk layout:** a single column within the heading hierarchy. There's no canvas, so no graph library is needed.
 - **Export:** postponed, with desk files kept compatible with any of these tools (§7).
 - **Desk storage:** one Markdown file per desk, which holds all the state (§4C).
+- **Desk location:** `cairn-<name>.md` next to the notes, not a `desks/` folder, so links in desks are the same `./id.md` links as in notes.
+- **Editing:** the desk is built around its own editor for desks and notes. The Neovim integration was removed.
+- **Desk layout:** the outline column and link arcs were removed; folding and moving sections in the editor replace them, and the right-hand panel suggests related notes.
+- **No cards:** the `<!-- note: … -->` card lines were removed. A section's source notes are simply the notes it links to.

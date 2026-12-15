@@ -70,8 +70,8 @@ enum Command {
         #[arg(long, env = "OLLAMA_HOST", default_value = cairn_core::embed::DEFAULT_OLLAMA)]
         ollama: String,
     },
-    /// List desks, or show one desk's outline: headings, cards, prose and links between cards.
-    Desk { name: Option<String> },
+    /// List the desks (cairn-<name>.md files) in the vault.
+    Desks,
     /// Claude Code PreToolUse hook: reads the hook's JSON on stdin and blocks any tool
     /// call that would read or change a private (gitignored) file in the vault.
     Guard,
@@ -121,7 +121,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Similar { note, text, n, include_linked, include_private, model, ollama } => {
             similar(&vault, note.as_deref(), text.as_deref(), n, include_linked, include_private, &model, &ollama, cli.json)?
         }
-        Command::Desk { name } => desk(&vault, name.as_deref(), cli.json)?,
+        Command::Desks => desks(&vault, cli.json),
         Command::Guard | Command::New { .. } => unreachable!(),
     };
     print!("{out}");
@@ -300,46 +300,10 @@ fn similar(
     Ok(out)
 }
 
-fn desk(vault: &Vault, name: Option<&str>, as_json: bool) -> Result<String> {
-    use cairn_core::desk::{Desk, Item};
-
-    let Some(name) = name else {
-        let names = Desk::list(vault);
-        if as_json {
-            return Ok(pretty(json!(names)));
-        }
-        return Ok(if names.is_empty() { "no desks yet; create desks/<name>.md in the vault\n".into() } else { names.join("\n") + "\n" });
-    };
-    let desk = Desk::load(vault, name)?;
+fn desks(vault: &Vault, as_json: bool) -> String {
+    let names = cairn_core::desk::Desk::list(vault);
     if as_json {
-        return Ok(pretty(json!(desk)));
+        return pretty(json!(names));
     }
-    let mut out = String::new();
-    let mut depth = 0;
-    for item in &desk.items {
-        match item {
-            Item::Heading { level, text, line } => {
-                depth = *level as usize;
-                out += &format!("{line:>4}  {} {text}\n", "#".repeat(depth));
-            }
-            Item::Card { note, target, line } => {
-                let pad = " ".repeat(depth + 1);
-                match note.as_ref().and_then(|id| vault.note(id)) {
-                    Some(n) => out += &format!("{line:>4}  {pad}[{}]{}\n", n.title, lock(n)),
-                    None => out += &format!("{line:>4}  {pad}[missing: {target}]\n"),
-                }
-            }
-            Item::Prose { text, line, .. } => {
-                let first: String = text.lines().next().unwrap_or_default().chars().take(60).collect();
-                out += &format!("{line:>4}  {}¶ {first}\n", " ".repeat(depth + 1));
-            }
-        }
-    }
-    if !desk.arcs.is_empty() {
-        out += &format!("\nlinks between cards ({})\n", desk.arcs.len());
-        for arc in &desk.arcs {
-            out += &format!("  {} → {}  {}\n", desk.items[arc.from].line(), desk.items[arc.to].line(), arc.label);
-        }
-    }
-    Ok(out)
+    if names.is_empty() { "no desks yet; create cairn-<name>.md in the vault\n".into() } else { names.join("\n") + "\n" }
 }

@@ -13,21 +13,24 @@ export type NoteSummary = {
   path: string;
 };
 
-export type Item =
-  | { kind: "heading"; level: number; text: string; line: number }
-  | { kind: "card"; note: string | null; target: string; line: number }
-  | { kind: "prose"; text: string; line: number; end_line: number };
+/** Something to show: a file, optionally at a line, and the note it is if it's one. */
+export type Target = { path: string; note?: string };
 
-export type Arc = { from: number; to: number; label: string };
-
-export type Desk = { name: string; path: string; title: string | null; items: Item[]; arcs: Arc[] };
+export type Suggestion = NoteSummary & { score: number };
 
 export const vaultInfo = () => invoke<VaultInfo | null>("vault_info");
 export const setVault = (path: string) => invoke<VaultInfo>("set_vault", { path });
 export const listNotes = () => invoke<NoteSummary[]>("list_notes");
 export const listDesks = () => invoke<string[]>("list_desks");
-export const openDesk = (name: string) => invoke<Desk>("open_desk", { name });
+export const createNote = (title: string) => invoke<NoteSummary>("create_note", { title });
+export const createDesk = (title: string) => invoke<string>("create_desk", { title });
 export const noteBody = (id: string) => invoke<string>("note_body", { id });
-export const openInNvim = (path: string, line?: number) => invoke<void>("open_in_nvim", { path, line });
+export const readFile = (path: string) => invoke<string>("read_file", { path });
+/** Rejects with "conflict" if the file no longer holds `base`. */
+export const writeFile = (path: string, text: string, base: string) => invoke<void>("write_file", { path, text, base });
+
+/** Rejects with "indexing" while the embeddings are being built. */
+export const suggest = (text: string, exclude: string[], n: number) => invoke<Suggestion[]>("suggest", { text, exclude, n });
+export const onIndexChanged = (f: () => void): Promise<UnlistenFn> => listen("index-changed", f);
 
 export const onVaultChanged = (f: () => void): Promise<UnlistenFn> => listen("vault-changed", f);

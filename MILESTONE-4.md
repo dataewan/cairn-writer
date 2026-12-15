@@ -1,5 +1,7 @@
 # Milestone 4: the desk, read-only
 
+> **Changed after this milestone:** desks moved from `desks/<name>.md` to `cairn-<name>.md` next to the notes (card lines use `./`), the desk became an editor for desks and notes, and the outline column, arcs, card lines and Neovim integration were removed. See `PLAN.md` §4C.
+
 The first version of the desk app. It opens a desk file, shows it as an outline with note cards, draws links between cards, previews the draft, and opens notes in Neovim. You arrange the outline by editing the desk file in Neovim, and the desk follows along live. Dragging and generation come in milestone 5. See `PLAN.md` §4C for the full design.
 
 **Done when:** you can write a desk file by hand in Neovim, see it in the app as you save, and click any card or paragraph to jump to it in Neovim.

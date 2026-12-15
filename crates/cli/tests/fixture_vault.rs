@@ -124,6 +124,6 @@ fn similar_explains_missing_ollama() {
 }
 
 #[test]
-fn desk() {
-    insta::assert_snapshot!(cairn("desk systems"));
+fn desks() {
+    assert_eq!(cairn("desks"), "systems\n");
 }

@@ -21,6 +21,7 @@ cairn orphans               # notes with no links in or out
 cairn backlinks <note>      # notes that link to <note>
 cairn show <note>           # title, date, links and backlinks for one note
 cairn graph --json          # every note and link, for scripts and Claude
+cairn desks                 # list desks (cairn-<name>.md)
 cairn new <title words>     # create an empty YYYYMMDDHHMM-slug.md note, print its path
 cairn similar <note>        # notes similar in meaning that aren't linked to it yet
 cairn similar --text "…"    # notes similar to a topic or idea
@@ -46,7 +47,7 @@ The settings register `cairn guard` as a hook. It runs before every file and she
 
 ## The desk
 
-A desk app for turning notes into writing. A desk is a Markdown file in the vault's `desks/` folder: headings make the outline, `<!-- note: ../202006100416-some-note.md -->` lines place note cards, and everything else is the draft. See [MILESTONE-4.md](MILESTONE-4.md) for the format.
+A desk app for turning notes into writing. A desk is a `cairn-<name>.md` file next to your notes, holding a piece of writing that links to the notes it draws on. `cairn desks` lists them.
 
 ```sh
 cd desk
@@ -55,7 +56,7 @@ pnpm tauri dev      # run in development
 pnpm tauri build    # build Cairn Desk.app
 ```
 
-Clicking a card or a paragraph opens it in the desk's own Neovim, in a Ghostty window (Ghostty 1.4+). The desk updates live as you edit notes and desk files.
+The desk is a Markdown editor with live preview, six heading levels, tables, `[[` note links, ⌥↑/⌥↓ to move paragraphs and ⌥⇧↑/⌥⇧↓ to move sections, and ⌘. to fold sections (*Shortcuts* in the app lists them all). New notes and desks can be created from the sidebar. Alongside, a panel suggests notes related to the section you're writing, using the local embeddings. Everything updates live as files change on disk.
 
 ## Development
 

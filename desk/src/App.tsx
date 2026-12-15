@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as ipc from "./ipc";
 import Sidebar from "./Sidebar";
-import DeskColumn from "./DeskColumn";
-import DraftPane from "./DraftPane";
+import Suggestions from "./Suggestions";
+import Editor, { type EditorApi } from "./editor/Editor";
+import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
 
-const LAST_DESK = "cairn.lastDesk";
+const LAST_OPEN = "cairn.lastOpen";
 
-function remembered(): string | null {
+function remembered(): ipc.Target | null {
   try {
-    return localStorage.getItem(LAST_DESK);
+    return JSON.parse(localStorage.getItem(LAST_OPEN) ?? "null");
   } catch {
     return null;
   }
@@ -19,11 +20,21 @@ export default function App() {
   const [vault, setVault] = useState<ipc.VaultInfo | null | undefined>(undefined);
   const [notes, setNotes] = useState<ipc.NoteSummary[]>([]);
   const [desks, setDesks] = useState<string[]>([]);
-  const [deskName, setDeskName] = useState<string | null>(remembered());
-  const [desk, setDesk] = useState<ipc.Desk | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [opened, setOpened] = useState<ipc.Target | null>(remembered());
+  const [goto, setGoto] = useState<{ pos: number; n: number } | null>(null);
+  const [history, setHistory] = useState<History>(emptyHistory);
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const [diskVersion, setDiskVersion] = useState(0);
+  const [context, setContext] = useState({ section: "", doc: "" });
+  const [help, setHelp] = useState(false);
+  const editor = useRef<EditorApi | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
+  // The editor reads notes through a ref so new notes show up without rebuilding it.
+  const notesRef = useRef(notesById);
+  notesRef.current = notesById;
 
   const refresh = useCallback(async () => {
     const info = await ipc.vaultInfo();
@@ -36,37 +47,96 @@ export default function App() {
 
   useEffect(() => {
     refresh();
-    const unlisten = ipc.onVaultChanged(refresh);
+    const unlisten = ipc.onVaultChanged(() => {
+      setDiskVersion((v) => v + 1);
+      refresh();
+    });
     return () => {
       unlisten.then((f) => f());
     };
   }, [refresh]);
 
-  // Reload the open desk whenever the vault (or the desk file) changes.
-  useEffect(() => {
-    if (!deskName || !desks.includes(deskName)) {
-      setDesk(null);
-      return;
-    }
-    ipc.openDesk(deskName).then(
-      (d) => {
-        setDesk(d);
-        setError(null);
-      },
-      (e) => setError(String(e)),
-    );
-  }, [deskName, desks, notes]);
+  /** Where you are now: the open file and the cursor in it. */
+  const here = (): Place | null => (opened ? { path: opened.path, note: opened.note, pos: editor.current?.cursor() ?? 0 } : null);
 
-  const chooseDesk = (name: string) => {
-    setDeskName(name);
+  /** Shows a place without touching the history (used by back and forward). */
+  const go = (place: Place) => {
+    setOpened({ path: place.path, note: place.note });
+    setGoto({ pos: place.pos, n: Date.now() });
+    remember(place);
+  };
+
+  const show = (target: ipc.Target) => {
+    if (opened?.path === target.path) return;
+    const from = here();
+    setHistory((h) => visit(h, from, { path: target.path, note: target.note, pos: 0 }));
+    setOpened({ path: target.path, note: target.note });
+    setGoto(null);
+    remember(target);
+  };
+
+  const remember = (target: ipc.Target) => {
     try {
-      localStorage.setItem(LAST_DESK, name);
+      localStorage.setItem(LAST_OPEN, JSON.stringify({ path: target.path, note: target.note }));
     } catch {
-      // Remembering the desk is only a convenience.
+      // Remembering the open file is only a convenience.
     }
   };
 
-  const openFile = (path: string, line?: number) => ipc.openInNvim(path, line).catch((e) => setError(String(e)));
+  const navigate = (dir: -1 | 1) => {
+    const result = step(historyRef.current, here(), dir);
+    if (!result) return;
+    setHistory(result.history);
+    go(result.place);
+  };
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+
+  // The first file shown starts the history.
+  useEffect(() => {
+    if (opened && historyRef.current.index < 0) setHistory(visit(emptyHistory, null, { ...opened, pos: 0 }));
+  }, [opened]);
+
+  // ⌘[ and ⌘] outside the editor, and the mouse's back and forward buttons.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || (e.key !== "[" && e.key !== "]")) return;
+      if ((e.target as HTMLElement).closest?.(".cm-editor")) return;
+      e.preventDefault();
+      navigateRef.current(e.key === "[" ? -1 : 1);
+    };
+    const onMouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      navigateRef.current(e.button === 3 ? -1 : 1);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouse);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouse);
+    };
+  }, []);
+
+  const deskPath = (name: string) => `${vault!.root.replace(/\/$/, "")}/cairn-${name}.md`;
+  const openDesk = (name: string) => show({ path: deskPath(name) });
+  const openNote = (note: ipc.NoteSummary) => show({ path: note.path, note: note.id });
+  const openNoteById = (id: string) => {
+    const note = notesById.get(id);
+    if (note) openNote(note);
+  };
+
+  const createDesk = async (title: string) => {
+    const name = await ipc.createDesk(title);
+    setDesks(await ipc.listDesks());
+    openDesk(name);
+  };
+
+  const createNote = async (title: string) => {
+    const note = await ipc.createNote(title);
+    setNotes(await ipc.listNotes());
+    openNote(note);
+  };
 
   const chooseVault = async () => {
     const dir = await open({ directory: true, title: "Choose your notes folder" });
@@ -74,6 +144,7 @@ export default function App() {
     try {
       await ipc.setVault(dir);
       setError(null);
+      setOpened(null);
       await refresh();
     } catch (e) {
       setError(String(e));
@@ -92,53 +163,96 @@ export default function App() {
     );
   }
 
+  const fileName = opened?.path.split("/").pop() ?? "";
+  const currentDesk = /^cairn-(.+)\.md$/.exec(fileName)?.[1] ?? null;
+  const currentNote = opened?.note ? notesById.get(opened.note) : undefined;
+  const title = currentDesk ?? (currentNote ? currentNote.title : fileName);
+
   return (
     <div className="app">
       <Sidebar
         vault={vault}
         notes={notes}
         desks={desks}
-        current={deskName}
-        onChooseDesk={chooseDesk}
+        current={currentDesk}
+        onChooseDesk={openDesk}
+        onCreateDesk={createDesk}
+        onCreateNote={createNote}
         onChooseVault={chooseVault}
-        onOpenNote={(n) => openFile(n.path)}
+        onOpenNote={openNote}
       />
-      <main className="desk">
+      <main className="writing">
         {error && (
           <div className="error banner" onClick={() => setError(null)}>
             {error}
           </div>
         )}
-        {desk ? (
-          <DeskColumn desk={desk} notes={notesById} onOpen={openFile} />
+        {opened ? (
+          <>
+            <header className="pane-head">
+              <div className="nav">
+                <button className="toggle" title="Back (⌘[)" disabled={!canStep(history, -1)} onClick={() => navigate(-1)}>
+                  ←
+                </button>
+                <button className="toggle" title="Forward (⌘])" disabled={!canStep(history, 1)} onClick={() => navigate(1)}>
+                  →
+                </button>
+              </div>
+              <span className="crumb current">
+                {currentDesk ? "Desk · " : ""}
+                {title}
+                {currentNote?.private && " 🔒"}
+              </span>
+              <div className="actions">
+                <button className={help ? "toggle on" : "toggle"} title="Keyboard shortcuts" onClick={() => setHelp((h) => !h)}>
+                  Shortcuts
+                </button>
+              </div>
+            </header>
+            {help && (
+              <dl className="help" onClick={() => setHelp(false)}>
+                {SHORTCUTS.map(([keys, what]) => (
+                  <div key={keys}>
+                    <dt>{keys}</dt>
+                    <dd>{what}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <Editor
+              key={opened.path}
+              path={opened.path}
+              notes={notesRef}
+              diskVersion={diskVersion}
+              goto={goto}
+              onOpenNote={openNoteById}
+              onContext={(section, doc) => setContext({ section, doc })}
+              onJump={(from, to) => opened && setHistory((h) => visit(h, { ...opened, pos: from }, { ...opened, pos: to }))}
+              onBack={() => navigate(-1)}
+              onForward={() => navigate(1)}
+              api={editor}
+            />
+          </>
         ) : (
-          <EmptyDesk vault={vault} hasDesks={desks.length > 0} />
+          <div className="empty">
+            <p>Open a desk or a note on the left, or make a new desk with +.</p>
+          </div>
         )}
       </main>
-      <aside className="draft">{desk && <DraftPane desk={desk} onOpen={openFile} />}</aside>
+      {opened && <Suggestions section={context.section} doc={context.doc} current={opened.note} editor={editor} onOpen={openNote} />}
     </div>
   );
 }
 
-function EmptyDesk({ vault, hasDesks }: { vault: ipc.VaultInfo; hasDesks: boolean }) {
-  return (
-    <div className="empty">
-      {hasDesks ? (
-        <p>Choose a desk on the left.</p>
-      ) : (
-        <>
-          <p>
-            No desks yet. Create <code>{vault.root.replace(/\/$/, "")}/desks/&lt;name&gt;.md</code> in Neovim, for example:
-          </p>
-          <pre>{`# My essay
-
-## The problem
-<!-- note: ../202011020900-some-note.md -->
-
-Some prose…`}</pre>
-          <p>It appears here as soon as you save it.</p>
-        </>
-      )}
-    </div>
-  );
-}
+const SHORTCUTS: [string, string][] = [
+  ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
+  ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],
+  ["⌘K  or  [[", "link a note"],
+  ["⌘-click a link", "open that note"],
+  ["⌥↑  ⌥↓", "move paragraph or list item; on a heading, its whole section"],
+  ["⌥⇧↑  ⌥⇧↓", "move section, with its subsections"],
+  ["⌘.", "collapse or expand this section"],
+  ["⌘⇧.", "collapse everything to headings, or expand all"],
+  ["⌘[  ⌘]", "back and forward to where you were"],
+  ["⌘S", "save (it also saves as you type)"],
+];

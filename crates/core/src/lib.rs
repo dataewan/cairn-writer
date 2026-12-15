@@ -70,7 +70,7 @@ impl Vault {
         for name in names.into_iter().filter(|n| n.ends_with(".md")) {
             match note::parse_filename(name) {
                 Some((id, created)) => parsed.push((id, created, root.join(name))),
-                None if !AGENT_FILES.contains(&name.as_str()) => loose.push(root.join(name)),
+                None if !AGENT_FILES.contains(&name.as_str()) && !desk::is_desk_file(name) => loose.push(root.join(name)),
                 None => {}
             }
         }

@@ -297,6 +297,7 @@ dependencies = [
  "anyhow",
  "cairn-core",
  "dirs",
+ "jiff",
  "notify-debouncer-full",
  "serde",
  "serde_json",

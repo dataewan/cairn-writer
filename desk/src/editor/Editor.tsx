@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState } from "react";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { foldGutter, foldKeymap, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { EditorState, Prec } from "@codemirror/state";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import * as ipc from "../ipc";
+import { writingKeymap } from "./commands";
+import { linkCompletion, type NotesRef } from "./extensions";
+import { linkClicks, livePreview } from "./livePreview";
+import { tables } from "./tables";
+import { ownSectionText } from "./structure";
+
+/** What the suggestions panel can do to the open document. */
+export type EditorApi = {
+  /** Where the cursor is, for the back/forward history. */
+  cursor: () => number | null;
+  insertLink: (id: string, title: string) => void;
+};
+
+const SAVE_AFTER_MS = 500;
+
+const highlight = HighlightStyle.define([
+  { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], fontWeight: "700" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.strong, fontWeight: "700" },
+  { tag: tags.link, color: "var(--accent)" },
+  { tag: tags.url, color: "var(--muted)" },
+  { tag: [tags.processingInstruction, tags.meta, tags.comment], color: "var(--muted)" },
+  { tag: tags.monospace, fontFamily: "ui-monospace, Menlo, monospace", fontSize: "0.9em" },
+]);
+
+type Status = "saved" | "unsaved" | "conflict";
+
+type Props = {
+  path: string;
+  notes: NotesRef;
+  /** Bumped whenever files change on disk. */
+  diskVersion: number;
+  /** Move the cursor here; `n` changes to repeat a jump to the same place. */
+  goto: { pos: number; n: number } | null;
+  /** The cursor jumped a long way (10+ lines) in one move, e.g. a click or a search. */
+  onJump: (from: number, to: number) => void;
+  onBack: () => void;
+  onForward: () => void;
+  onOpenNote: (id: string) => void;
+  /** The text of the section around the cursor, as it changes. */
+  onContext: (section: string, doc: string) => void;
+  api: React.RefObject<EditorApi | null>;
+};
+
+export default function Editor({ path, notes, diskVersion, goto, onOpenNote, onContext, onJump, onBack, onForward, api }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  // What the file held when we last read or saved it; saving checks the disk still matches.
+  const base = useRef<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [status, setStatus] = useState<Status>("saved");
+  const [error, setError] = useState<string | null>(null);
+  const openNote = useRef(onOpenNote);
+  openNote.current = onOpenNote;
+  const context = useRef(onContext);
+  context.current = onContext;
+  const reportContext = (state: EditorState) => {
+    const lines = state.doc.toString().split("\n");
+    context.current(ownSectionText(lines, state.doc.lineAt(state.selection.main.head).number - 1), state.doc.toString());
+  };
+  const pendingGoto = useRef(goto);
+  pendingGoto.current = goto;
+  const nav = useRef({ onJump, onBack, onForward });
+  nav.current = { onJump, onBack, onForward };
+
+  const jump = (pos: number) => {
+    const v = view.current;
+    if (!v) return;
+    const anchor = Math.min(Math.max(pos, 0), v.state.doc.length);
+    // Marked so the history doesn't record its own jumps.
+    v.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }), userEvent: "select.history" });
+    v.focus();
+  };
+
+  const save = async () => {
+    window.clearTimeout(timer.current);
+    const v = view.current;
+    if (!v || base.current === null) return;
+    const text = v.state.doc.toString();
+    if (text === base.current) return setStatus("saved");
+    try {
+      await ipc.writeFile(path, text, base.current);
+      base.current = text;
+      setStatus(v.state.doc.toString() === text ? "saved" : "unsaved");
+    } catch (e) {
+      if (String(e) === "conflict") setStatus("conflict");
+      else setError(String(e));
+    }
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  // Load the file into a fresh editor whenever the path changes.
+  useEffect(() => {
+    let cancelled = false;
+    ipc.readFile(path).then(
+      (text) => {
+        if (cancelled || !host.current) return;
+        base.current = text;
+        setStatus("saved");
+        setError(null);
+        view.current = new EditorView({
+          parent: host.current,
+          state: EditorState.create({
+            doc: text,
+            extensions: [
+              history(),
+              Prec.highest(
+                keymap.of([
+                  { key: "Mod-[", run: () => (nav.current.onBack(), true) },
+                  { key: "Mod-]", run: () => (nav.current.onForward(), true) },
+                ]),
+              ),
+              Prec.high(keymap.of(writingKeymap)),
+              keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab, { key: "Mod-s", run: () => (saveRef.current(), true) }]),
+              markdown({ base: markdownLanguage }),
+              foldGutter({ openText: "▾", closedText: "▸" }),
+              livePreview,
+              tables,
+              linkClicks((id) => openNote.current(id)),
+              syntaxHighlighting(highlight),
+              highlightSelectionMatches(),
+              EditorView.lineWrapping,
+              placeholder("Start writing. Type [[ to link a note."),
+              linkCompletion(notes),
+              EditorView.updateListener.of((u) => {
+                if (u.docChanged || u.selectionSet) reportContext(u.state);
+                if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.history"))) {
+                  const from = u.startState.selection.main.head;
+                  const to = u.state.selection.main.head;
+                  const lines = Math.abs(u.state.doc.lineAt(to).number - u.startState.doc.lineAt(from).number);
+                  if (lines >= 10) nav.current.onJump(from, to);
+                }
+                if (!u.docChanged) return;
+                setStatus((s) => (s === "conflict" ? s : "unsaved"));
+                window.clearTimeout(timer.current);
+                timer.current = window.setTimeout(() => saveRef.current(), SAVE_AFTER_MS);
+              }),
+            ],
+          }),
+        });
+        reportContext(view.current.state);
+        // A jump asked for while the file was loading.
+        if (pendingGoto.current) jump(pendingGoto.current.pos);
+        else view.current.focus();
+      },
+      (e) => setError(String(e)),
+    );
+    return () => {
+      cancelled = true;
+      // Save anything pending before switching files.
+      if (view.current && base.current !== null && view.current.state.doc.toString() !== base.current) {
+        ipc.writeFile(path, view.current.state.doc.toString(), base.current).catch(() => {});
+      }
+      window.clearTimeout(timer.current);
+      view.current?.destroy();
+      view.current = null;
+      base.current = null;
+    };
+  }, [path, notes]);
+
+  // Pick up changes made elsewhere (another editor, an agent) when there's nothing unsaved here.
+  useEffect(() => {
+    const v = view.current;
+    if (!v || base.current === null || diskVersion === 0) return;
+    ipc.readFile(path).then((disk) => {
+      if (disk === base.current || !view.current) return;
+      if (view.current.state.doc.toString() === base.current) {
+        const v = view.current;
+        const head = Math.min(v.state.selection.main.head, disk.length);
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: disk }, selection: { anchor: head } });
+        base.current = disk;
+        setStatus("saved");
+      } else {
+        setStatus("conflict");
+      }
+    });
+  }, [diskVersion, path]);
+
+  useEffect(() => {
+    if (goto) jump(goto.pos);
+  }, [goto]);
+
+  api.current = {
+    cursor: () => view.current?.state.selection.main.head ?? null,
+    insertLink: (id, title) => {
+      const v = view.current;
+      if (!v) return;
+      const { from, to } = v.state.selection.main;
+      const link = `[${title}](./${id}.md)`;
+      v.dispatch({ changes: { from, to, insert: link }, selection: { anchor: from + link.length }, userEvent: "input" });
+      v.focus();
+    },
+  };
+
+  const resolve = async (keep: "mine" | "disk") => {
+    const disk = await ipc.readFile(path);
+    const v = view.current;
+    if (!v) return;
+    if (keep === "disk") {
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: disk } });
+      base.current = disk;
+      window.clearTimeout(timer.current);
+      setStatus("saved");
+    } else {
+      base.current = disk;
+      setStatus("unsaved");
+      await save();
+    }
+  };
+
+  return (
+    <div className="editor">
+      {status === "conflict" && (
+        <div className="conflict">
+          This file changed on disk while you were editing.
+          <button onClick={() => resolve("disk")}>Use the disk version</button>
+          <button onClick={() => resolve("mine")}>Keep mine</button>
+        </div>
+      )}
+      {error && <div className="error banner">{error}</div>}
+      <div className="cm-host" ref={host} />
+      <div className="status">{status === "unsaved" ? "Saving…" : status === "saved" ? "Saved" : "Not saved"}</div>
+    </div>
+  );
+}
