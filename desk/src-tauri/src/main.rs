@@ -1,6 +1,8 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ask;
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -17,6 +19,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[derive(Default, Serialize, Deserialize)]
 struct Config {
     vault: Option<PathBuf>,
+    /// Model for Ask Claude, e.g. "sonnet"; your Claude Code default when unset.
+    ask_model: Option<String>,
 }
 
 fn data_dir() -> PathBuf {
@@ -121,9 +125,12 @@ fn create_desk(app: State<App>, title: String) -> Res<String> {
 /// Creates an empty note named with the current time, `YYYYMMDDHHMM-<slug>.md`, and returns
 /// it. The vault is reloaded straight away so the note can be opened.
 #[tauri::command]
-fn create_note(app: State<App>, title: String) -> Res<NoteSummary> {
+fn create_note(app: State<App>, title: String, body: Option<String>) -> Res<NoteSummary> {
     let root = with_vault(&app, |v| Ok(v.root.clone()))?;
     let path = Vault::create_note(&root, &title, jiff::ZonedDateTime::now().datetime()).map_err(err)?;
+    if let Some(body) = body {
+        std::fs::write(&path, body).map_err(err)?;
+    }
     let vault = Vault::load(&root).map_err(err)?;
     let id = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
     let note = vault.note_by_name(&id).map(summary).ok_or("the new note didn't load")?;
@@ -223,6 +230,116 @@ fn suggest(app: State<App>, text: String, exclude: Vec<String>, n: usize) -> Res
 }
 
 #[tauri::command]
+fn ask_size(app: State<App>, request: ask::Request) -> Res<ask::Size> {
+    with_vault(&app, |v| Ok(ask::size(v, &request)))
+}
+
+/// Asks Claude about a section. Runs off the main thread: it takes several seconds.
+#[tauri::command]
+async fn ask_claude(app: State<'_, App>, request: ask::Request) -> Res<Vec<ask::Point>> {
+    let root = with_vault(&app, |v| Ok(v.root.clone()))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = Vault::load(&root).map_err(err)?;
+        ask::ask(&vault, &request, &data_dir(), Config::load().ask_model.as_deref())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// The saved Ask Claude history, as JSON written by the UI (`[]` if there's none yet).
+#[tauri::command]
+fn load_asks() -> String {
+    std::fs::read_to_string(data_dir().join("asks.json")).unwrap_or_else(|_| "[]".into())
+}
+
+#[tauri::command]
+fn save_asks(json: String) -> Res<()> {
+    std::fs::create_dir_all(data_dir()).map_err(err)?;
+    let path = data_dir().join("asks.json");
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, json).map_err(err)?;
+    std::fs::rename(tmp, path).map_err(err)
+}
+
+/// Opens the Ask Claude instructions in a text editor.
+#[tauri::command]
+fn edit_ask_instructions() -> Res<()> {
+    let path = ask::instructions_path(&data_dir())?;
+    std::process::Command::new("open").arg("-t").arg(path).status().map_err(err)?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct SearchHit {
+    #[serde(flatten)]
+    note: NoteSummary,
+    /// Text around the first match.
+    snippet: String,
+}
+
+/// Notes containing every word of `query` (in the title or text, ignoring case), newest first.
+#[tauri::command]
+fn search(app: State<App>, query: String, n: usize) -> Res<Vec<SearchHit>> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    with_vault(&app, |v| {
+        let mut hits = Vec::new();
+        for note in v.notes().collect::<Vec<_>>().into_iter().rev() {
+            let Ok(body) = std::fs::read_to_string(&note.path) else { continue };
+            let haystack = format!("{}\n{}", note.title, body).to_lowercase();
+            if !words.iter().all(|w| haystack.contains(w.as_str())) {
+                continue;
+            }
+            hits.push(SearchHit { note: summary(note), snippet: snippet(&body, &words[0]) });
+            if hits.len() >= n {
+                break;
+            }
+        }
+        Ok(hits)
+    })
+}
+
+/// About 160 characters of `body` around the first occurrence of `word`, on one line.
+fn snippet(body: &str, word: &str) -> String {
+    let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = flat.to_lowercase();
+    let Some(at) = lower.find(word) else { return flat.chars().take(160).collect() };
+    let start = flat[..at].char_indices().rev().nth(60).map_or(0, |(i, _)| i);
+    let text: String = flat[start..].chars().take(160).collect();
+    format!("{}{}{}", if start > 0 { "…" } else { "" }, text, if flat.len() - start > text.len() { "…" } else { "" })
+}
+
+#[derive(Serialize)]
+struct NoteLinks {
+    links: Vec<NoteSummary>,
+    backlinks: Vec<NoteSummary>,
+}
+
+/// The notes a note links to, and the notes that link to it.
+#[tauri::command]
+fn note_links(app: State<App>, id: String) -> Res<NoteLinks> {
+    with_vault(&app, |v| {
+        let note = v.note_by_name(&id).ok_or_else(|| format!("no note {id}"))?;
+        let mut links: Vec<NoteSummary> = Vec::new();
+        for link in &note.links {
+            if let cairn_core::LinkTarget::Note(to) = &link.target
+                && *to != note.id && !links.iter().any(|l| l.id == to.as_str()) {
+                    links.extend(v.note(to).map(summary));
+                }
+        }
+        let mut backlinks: Vec<NoteSummary> = Vec::new();
+        for (from, _) in v.backlinks(&note.id) {
+            if !backlinks.iter().any(|b| b.id == from.id.as_str()) {
+                backlinks.push(summary(from));
+            }
+        }
+        Ok(NoteLinks { links, backlinks })
+    })
+}
+
+#[tauri::command]
 fn note_body(app: State<App>, id: String) -> Res<String> {
     with_vault(&app, |v| {
         let note = v.note_by_name(&id).ok_or_else(|| format!("no note {id}"))?;
@@ -282,7 +399,21 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_desks, create_desk, create_note, suggest, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_desks, create_desk, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, load_asks, save_asks, note_body, read_file, write_file])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Desk");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::snippet;
+
+    #[test]
+    fn snippets_centre_on_the_match() {
+        assert_eq!(snippet("Short note about tea.", "tea"), "Short note about tea.");
+        let long = format!("{} needle {}", "word ".repeat(40), "more ".repeat(40));
+        let s = snippet(&long, "needle");
+        assert!(s.starts_with('…') && s.ends_with('…') && s.contains("needle"));
+        assert!(s.chars().count() <= 162);
+    }
 }

@@ -71,3 +71,17 @@ describe("sections deep inside", () => {
     expect(m.lines.join("\n")).toBe("## B\nb\n\n## A\na\n\n### A1\na1\n\n#### A1x\nx\n\n###### A1x6\nsix");
   });
 });
+
+describe("headings", () => {
+  it("lists headings with lines and parents", async () => {
+    const { headings, parentOf } = await import("./structure");
+    const list = headings("# T\n\n## A ##\n```\n# no\n```\n### A1\n## B");
+    expect(list).toEqual([
+      { level: 1, text: "T", line: 1 },
+      { level: 2, text: "A", line: 3 },
+      { level: 3, text: "A1", line: 7 },
+      { level: 2, text: "B", line: 8 },
+    ]);
+    expect([0, 1, 2, 3].map((i) => parentOf(list, i))).toEqual([-1, 0, 1, 0]);
+  });
+});

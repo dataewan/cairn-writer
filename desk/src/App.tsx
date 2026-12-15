@@ -1,41 +1,67 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as ipc from "./ipc";
-import Sidebar from "./Sidebar";
-import Suggestions from "./Suggestions";
+import AskClaude from "./AskClaude";
+import { useAsks, type AskJob } from "./asks";
+import QuickOpen, { type Openable } from "./QuickOpen";
 import Editor, { type EditorApi } from "./editor/Editor";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
 import { follow } from "./links";
+import { useRelated } from "./related";
+import ActivityBar, { VIEWS, type View } from "./views/ActivityBar";
+import DesksView, { type Recent } from "./views/DesksView";
+import ExploreView from "./views/ExploreView";
+import OutlineView from "./views/OutlineView";
+import RelatedView from "./views/RelatedView";
 
 const LAST_OPEN = "cairn.lastOpen";
+const LAST_VIEW = "cairn.view";
+const RECENT_SHOWN = 12;
 
-function remembered(): ipc.Target | null {
+function stored<T>(key: string, fallback: T): T {
   try {
-    return JSON.parse(localStorage.getItem(LAST_OPEN) ?? "null");
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
   } catch {
-    return null;
+    return fallback;
   }
 }
+
+function store(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Remembering is only a convenience.
+  }
+}
+
+const deskName = (path: string) => /(?:^|\/)cairn-(.+)\.md$/.exec(path)?.[1] ?? null;
 
 export default function App() {
   const [vault, setVault] = useState<ipc.VaultInfo | null | undefined>(undefined);
   const [notes, setNotes] = useState<ipc.NoteSummary[]>([]);
   const [desks, setDesks] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [opened, setOpened] = useState<ipc.Target | null>(remembered());
-  const [goto, setGoto] = useState<{ pos: number; n: number } | null>(null);
+  const [opened, setOpened] = useState<ipc.Target | null>(stored(LAST_OPEN, null));
+  const [view, setView] = useState<View | null>(stored(LAST_VIEW, "desks"));
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [goto, setGoto] = useState<{ pos?: number; heading?: string; n: number } | null>(null);
   const [history, setHistory] = useState<History>(emptyHistory);
   const historyRef = useRef(history);
   historyRef.current = history;
   const [diskVersion, setDiskVersion] = useState(0);
-  const [context, setContext] = useState({ section: "", doc: "" });
+  const [context, setContext] = useState({ section: "", doc: "", line: 1 });
   const [help, setHelp] = useState(false);
+  const [askTrigger, setAskTrigger] = useState(0);
   const editor = useRef<EditorApi | null>(null);
+  const asks = useAsks();
+  const [askSelected, setAskSelected] = useState<string | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   // The editor reads notes through a ref so new notes show up without rebuilding it.
   const notesRef = useRef(notesById);
   notesRef.current = notesById;
+  const related = useRelated(context.section, context.doc, opened?.note);
 
   const refresh = useCallback(async () => {
     const info = await ipc.vaultInfo();
@@ -64,7 +90,7 @@ export default function App() {
   const go = (place: Place) => {
     setOpened({ path: place.path, note: place.note });
     setGoto({ pos: place.pos, n: Date.now() });
-    remember(place);
+    store(LAST_OPEN, { path: place.path, note: place.note });
   };
 
   const show = (target: ipc.Target) => {
@@ -73,15 +99,14 @@ export default function App() {
     setHistory((h) => visit(h, from, { path: target.path, note: target.note, pos: 0 }));
     setOpened({ path: target.path, note: target.note });
     setGoto(null);
-    remember(target);
+    store(LAST_OPEN, { path: target.path, note: target.note });
   };
 
-  const remember = (target: ipc.Target) => {
-    try {
-      localStorage.setItem(LAST_OPEN, JSON.stringify({ path: target.path, note: target.note }));
-    } catch {
-      // Remembering the open file is only a convenience.
-    }
+  /** Opens an ask's document at the section it was about. */
+  const gotoAsk = (job: AskJob) => {
+    const note = notesByPath.get(job.path);
+    show({ path: job.path, note: note?.id });
+    setGoto({ heading: job.heading, n: Date.now() });
   };
 
   const navigate = (dir: -1 | 1) => {
@@ -90,26 +115,60 @@ export default function App() {
     setHistory(result.history);
     go(result.place);
   };
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
+
+  /** Clicking the open view's icon hides the panel; any other icon switches to it. */
+  const chooseView = (v: View) =>
+    setView((current) => {
+      const next = current === v ? null : v;
+      if (next) store(LAST_VIEW, next);
+      return next;
+    });
+  const togglePanel = () => setView((current) => (current ? null : stored<View>(LAST_VIEW, "desks")));
+  const showView = (v: View) => {
+    setView(v);
+    store(LAST_VIEW, v);
+  };
 
   // The first file shown starts the history.
   useEffect(() => {
     if (opened && historyRef.current.index < 0) setHistory(visit(emptyHistory, null, { ...opened, pos: 0 }));
   }, [opened]);
 
-  // ⌘[ and ⌘] outside the editor, and the mouse's back and forward buttons.
+  const keys = useRef({ navigate, togglePanel, showView });
+  keys.current = { navigate, togglePanel, showView };
+
+  // App-wide shortcuts. The editor lets these through (it handles ⌘[ and ⌘] itself).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || (e.key !== "[" && e.key !== "]")) return;
-      if ((e.target as HTMLElement).closest?.(".cm-editor")) return;
+      const k = keys.current;
+      // ⌃⌥ and a number picks a view. Not ⌘ (⌘1–⌘6 are headings, ⌘⇧3–5 are screenshots) and not
+      // plain ⌃ (macOS uses ⌃1… to switch desktops). Matched on the key's code, because ⌥
+      // turns digits into symbols.
+      const view = e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey ? VIEWS.find((v) => e.code === `Digit${v.key}`) : undefined;
+      if (view) {
+        k.showView(view.id);
+        e.preventDefault();
+        return;
+      }
+      if (!e.metaKey) return;
+      if (e.shiftKey && e.key.toLowerCase() === "k") {
+        k.showView("ask");
+        setAskTrigger(Date.now());
+      } else if (!e.shiftKey && e.key.toLowerCase() === "p") {
+        setQuickOpen(true);
+      } else if (e.key === "\\") {
+        k.togglePanel();
+      } else if ((e.key === "[" || e.key === "]") && !(e.target as HTMLElement).closest?.(".cm-editor")) {
+        k.navigate(e.key === "[" ? -1 : 1);
+      } else {
+        return;
+      }
       e.preventDefault();
-      navigateRef.current(e.key === "[" ? -1 : 1);
     };
     const onMouse = (e: MouseEvent) => {
       if (e.button !== 3 && e.button !== 4) return;
       e.preventDefault();
-      navigateRef.current(e.button === 3 ? -1 : 1);
+      keys.current.navigate(e.button === 3 ? -1 : 1);
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mouseup", onMouse);
@@ -119,24 +178,22 @@ export default function App() {
     };
   }, []);
 
-  const deskPath = (name: string) => `${vault!.root.replace(/\/$/, "")}/cairn-${name}.md`;
+  const root = vault ? vault.root.replace(/\/$/, "") : "";
+  const deskPath = (name: string) => `${root}/cairn-${name}.md`;
   const openDesk = (name: string) => show({ path: deskPath(name) });
   const openNote = (note: ipc.NoteSummary) => show({ path: note.path, note: note.id });
   const openNoteById = (id: string) => {
     const note = notesById.get(id);
     if (note) openNote(note);
   };
-
-  const createDesk = async (title: string) => {
-    const name = await ipc.createDesk(title);
-    setDesks(await ipc.listDesks());
-    openDesk(name);
-  };
+  const notesByPath = useMemo(() => new Map(notes.map((n) => [n.path, n])), [notes]);
+  const openPath = (path: string) => show({ path, note: notesByPath.get(path)?.id });
+  const linkNote = (note: ipc.NoteSummary) => editor.current?.insertLink(note.id, note.title);
 
   const followRef = useRef((href: string) => follow(href, openNoteById));
   followRef.current = (href: string) => follow(href, openNoteById);
 
-  // Links in rendered Markdown (suggestions, tables) never navigate the app's window:
+  // Links in rendered Markdown (panels, tables) never navigate the app's window:
   // notes open in the editor, web links in the browser, anything else does nothing.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -155,6 +212,12 @@ export default function App() {
     openNote(note);
   };
 
+  const createDesk = async (title: string) => {
+    const name = await ipc.createDesk(title);
+    setDesks(await ipc.listDesks());
+    openDesk(name);
+  };
+
   const chooseVault = async () => {
     const dir = await open({ directory: true, title: "Choose your notes folder" });
     if (typeof dir !== "string") return;
@@ -168,6 +231,17 @@ export default function App() {
     }
   };
 
+  const titleOf = (path: string) => deskName(path) ?? notesByPath.get(path)?.title ?? path.split("/").pop() ?? path;
+  const recent: Recent[] = [];
+  for (const e of [...history.entries].reverse()) {
+    if (recent.length >= RECENT_SHOWN) break;
+    if (e.path !== opened?.path && !recent.some((r) => r.path === e.path)) recent.push({ path: e.path, title: titleOf(e.path), desk: !!deskName(e.path) });
+  }
+  const openables: Openable[] = useMemo(
+    () => [...desks.map((d) => ({ path: `${root}/cairn-${d}.md`, title: d, desk: d })), ...[...notes].reverse().map((n) => ({ path: n.path, title: n.title, note: n }))],
+    [desks, notes, root],
+  );
+
   if (vault === undefined) return null;
   if (vault === null) {
     return (
@@ -180,24 +254,65 @@ export default function App() {
     );
   }
 
-  const fileName = opened?.path.split("/").pop() ?? "";
-  const currentDesk = /^cairn-(.+)\.md$/.exec(fileName)?.[1] ?? null;
+  const currentDesk = opened ? deskName(opened.path) : null;
   const currentNote = opened?.note ? notesById.get(opened.note) : undefined;
-  const title = currentDesk ?? (currentNote ? currentNote.title : fileName);
+  const viewLabel = VIEWS.find((v) => v.id === view)?.label;
 
   return (
-    <div className="app">
-      <Sidebar
-        vault={vault}
-        notes={notes}
-        desks={desks}
-        current={currentDesk}
-        onChooseDesk={openDesk}
-        onCreateDesk={createDesk}
-        onCreateNote={createNote}
-        onChooseVault={chooseVault}
-        onOpenNote={openNote}
+    <div className={view ? "app with-panel" : "app"}>
+      <ActivityBar
+        active={view}
+        busy={asks.jobs.some((j) => j.status === "running") ? ["ask"] : []}
+        onChoose={chooseView}
+        onQuickOpen={() => setQuickOpen(true)}
       />
+      {view && (
+        <aside className="panel">
+          <header className="panel-head">
+            <h2>{viewLabel}</h2>
+            <button className="close" title="Hide panel (⌘\)" onClick={() => chooseView(view)}>
+              ×
+            </button>
+          </header>
+          {view === "desks" && (
+            <DesksView
+              vault={vault}
+              desks={desks}
+              current={currentDesk}
+              recent={recent}
+              onOpenDesk={openDesk}
+              onOpenPath={openPath}
+              onCreateDesk={createDesk}
+              onCreateNote={createNote}
+              onChooseVault={chooseVault}
+            />
+          )}
+          {view === "outline" && (
+            <OutlineView doc={context.doc} line={context.line} onGoto={(line) => editor.current?.gotoLine(line)} onMove={(line, steps) => editor.current?.moveSection(line, steps)} />
+          )}
+          {view === "explore" && <ExploreView current={opened?.note} doc={context.doc} notes={notesById} onOpen={openNote} onLink={linkNote} />}
+          {view === "related" && <RelatedView related={related} section={context.section} onOpen={openNote} onLink={linkNote} />}
+          {view === "ask" && (
+            <div className="view">
+              <AskClaude
+                section={context.section}
+                doc={context.doc}
+                path={opened?.path ?? null}
+                docTitle={opened ? titleOf(opened.path) : ""}
+                asks={asks}
+                selected={askSelected}
+                onSelect={setAskSelected}
+                onGoto={gotoAsk}
+                related={related.kind === "ready" ? related.items.map((s) => s.id) : []}
+                notes={notesById}
+                editor={editor}
+                trigger={askTrigger}
+                onOpen={openNote}
+              />
+            </div>
+          )}
+        </aside>
+      )}
       <main className="writing">
         {error && (
           <div className="error banner" onClick={() => setError(null)}>
@@ -217,7 +332,7 @@ export default function App() {
               </div>
               <span className="crumb current">
                 {currentDesk ? "Desk · " : ""}
-                {title}
+                {titleOf(opened.path)}
                 {currentNote?.private && " 🔒"}
               </span>
               <div className="actions">
@@ -243,7 +358,7 @@ export default function App() {
               diskVersion={diskVersion}
               goto={goto}
               onFollow={(url) => followRef.current(url)}
-              onContext={(section, doc) => setContext({ section, doc })}
+              onContext={(section, doc, line) => setContext({ section, doc, line })}
               onJump={(from, to) => opened && setHistory((h) => visit(h, { ...opened, pos: from }, { ...opened, pos: to }))}
               onBack={() => navigate(-1)}
               onForward={() => navigate(1)}
@@ -252,16 +367,19 @@ export default function App() {
           </>
         ) : (
           <div className="empty">
-            <p>Open a desk or a note on the left, or make a new desk with +.</p>
+            <p>Press ⌘P to open a note or desk, or make a new desk in the Desks panel (⌃⌥1).</p>
           </div>
         )}
       </main>
-      {opened && <Suggestions section={context.section} doc={context.doc} current={opened.note} editor={editor} onOpen={openNote} />}
+      {quickOpen && <QuickOpen items={openables} onOpen={(item) => (item.note ? openNote(item.note) : show({ path: item.path }))} onClose={() => setQuickOpen(false)} />}
     </div>
   );
 }
 
 const SHORTCUTS: [string, string][] = [
+  ["⌘P", "open a note or desk"],
+  ["⌃⌥1 … ⌃⌥5", "Desks, Outline, Explore, Related, Ask Claude"],
+  ["⌘\\", "show or hide the side panel"],
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
   ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],
   ["⌘K  or  [[", "link a note"],
@@ -272,5 +390,6 @@ const SHORTCUTS: [string, string][] = [
   ["⌘.", "collapse or expand this section"],
   ["⌘⇧.", "collapse everything to headings, or expand all"],
   ["⌘[  ⌘]", "back and forward to where you were"],
+  ["⌘⇧K", "Ask Claude about this section"],
   ["⌘S", "save (it also saves as you type)"],
 ];

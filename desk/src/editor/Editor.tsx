@@ -7,7 +7,7 @@ import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import * as ipc from "../ipc";
-import { writingKeymap } from "./commands";
+import { moveSectionSteps, writingKeymap } from "./commands";
 import { linkCompletion, type NotesRef } from "./extensions";
 import { linkClicks, livePreview } from "./livePreview";
 import { tables } from "./tables";
@@ -18,6 +18,11 @@ export type EditorApi = {
   /** Where the cursor is, for the back/forward history. */
   cursor: () => number | null;
   insertLink: (id: string, title: string) => void;
+  insert: (text: string) => void;
+  /** Puts the cursor at the start of a 1-based line and scrolls to it. */
+  gotoLine: (line: number) => void;
+  /** Moves the section headed at a 1-based line past `steps` sibling sections. */
+  moveSection: (line: number, steps: number) => void;
 };
 
 const SAVE_AFTER_MS = 500;
@@ -39,16 +44,16 @@ type Props = {
   notes: NotesRef;
   /** Bumped whenever files change on disk. */
   diskVersion: number;
-  /** Move the cursor here; `n` changes to repeat a jump to the same place. */
-  goto: { pos: number; n: number } | null;
+  /** Move the cursor to a position, or to the heading with this text; `n` changes to repeat a jump. */
+  goto: { pos?: number; heading?: string; n: number } | null;
   /** The cursor jumped a long way (10+ lines) in one move, e.g. a click or a search. */
   onJump: (from: number, to: number) => void;
   onBack: () => void;
   onForward: () => void;
   /** Follow a link's destination; returns false if it isn't one the app can open. */
   onFollow: (url: string) => boolean;
-  /** The text of the section around the cursor, as it changes. */
-  onContext: (section: string, doc: string) => void;
+  /** The text of the section around the cursor, the whole document, and the cursor's 1-based line. */
+  onContext: (section: string, doc: string, line: number) => void;
   api: React.RefObject<EditorApi | null>;
 };
 
@@ -66,12 +71,27 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
   context.current = onContext;
   const reportContext = (state: EditorState) => {
     const lines = state.doc.toString().split("\n");
-    context.current(ownSectionText(lines, state.doc.lineAt(state.selection.main.head).number - 1), state.doc.toString());
+    const line = state.doc.lineAt(state.selection.main.head).number;
+    context.current(ownSectionText(lines, line - 1), state.doc.toString(), line);
   };
   const pendingGoto = useRef(goto);
   pendingGoto.current = goto;
   const nav = useRef({ onJump, onBack, onForward });
   nav.current = { onJump, onBack, onForward };
+
+  /** Jumps to a position, or to a heading found by its text (so it works after the section moves). */
+  const jumpTo = (target: { pos?: number; heading?: string }) => {
+    const v = view.current;
+    if (!v) return;
+    if (target.heading !== undefined) {
+      const text = v.state.doc.toString();
+      const wanted = target.heading.trim();
+      const lines = text.split("\n");
+      const index = lines.findIndex((l) => /^#{1,6}\s/.test(l) && l.replace(/^#+\s*/, "").replace(/\s#+\s*$/, "").trim() === wanted);
+      if (index >= 0) return jump(v.state.doc.line(index + 1).from);
+    }
+    jump(target.pos ?? 0);
+  };
 
   const jump = (pos: number) => {
     const v = view.current;
@@ -118,6 +138,8 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
               Prec.highest(
                 keymap.of([
                   { key: "Mod-[", run: () => (nav.current.onBack(), true) },
+                  // ⌘⇧K is Ask Claude (handled by the app); stop CodeMirror deleting the line.
+                  { key: "Mod-Shift-k", run: () => true },
                   { key: "Mod-]", run: () => (nav.current.onForward(), true) },
                 ]),
               ),
@@ -151,7 +173,7 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
         });
         reportContext(view.current.state);
         // A jump asked for while the file was loading.
-        if (pendingGoto.current) jump(pendingGoto.current.pos);
+        if (pendingGoto.current) jumpTo(pendingGoto.current);
         else view.current.focus();
       },
       (e) => setError(String(e)),
@@ -188,17 +210,28 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onCon
   }, [diskVersion, path]);
 
   useEffect(() => {
-    if (goto) jump(goto.pos);
+    if (goto) jumpTo(goto);
   }, [goto]);
 
   api.current = {
     cursor: () => view.current?.state.selection.main.head ?? null,
-    insertLink: (id, title) => {
+    insertLink: (id, title) => api.current?.insert(`[${title}](./${id}.md)`),
+    // An ordinary selection change, so a long jump is recorded in the back/forward history.
+    gotoLine: (line) => {
       const v = view.current;
       if (!v) return;
+      const anchor = v.state.doc.line(Math.min(Math.max(line, 1), v.state.doc.lines)).from;
+      v.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "start", yMargin: 40 }), userEvent: "select" });
+      v.focus();
+    },
+    moveSection: (line, steps) => {
+      if (view.current) moveSectionSteps(view.current, line - 1, steps);
+    },
+    insert: (text) => {
+      const v = view.current;
+      if (!v || !text) return;
       const { from, to } = v.state.selection.main;
-      const link = `[${title}](./${id}.md)`;
-      v.dispatch({ changes: { from, to, insert: link }, selection: { anchor: from + link.length }, userEvent: "input" });
+      v.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input" });
       v.focus();
     },
   };

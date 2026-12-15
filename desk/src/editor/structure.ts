@@ -184,3 +184,23 @@ function trimGap(section: string[], last: boolean): string[] {
   while (out.length > 1 && blank(out[out.length - 1])) out.pop();
   return out;
 }
+
+export type Heading = { level: number; text: string; line: number };
+
+/** Every heading in the document, outside code, with 1-based line numbers. */
+export function headings(doc: string): Heading[] {
+  const lines = doc.split("\n");
+  const code = fenced(lines);
+  const out: Heading[] = [];
+  lines.forEach((line, i) => {
+    const level = headingLevel(line);
+    if (level && !code[i]) out.push({ level, text: line.replace(/^#+\s*/, "").replace(/\s#+\s*$/, "").trim(), line: i + 1 });
+  });
+  return out;
+}
+
+/** The index of a heading's parent in `list`, or -1 for a top-level one. */
+export function parentOf(list: Heading[], index: number): number {
+  for (let i = index - 1; i >= 0; i--) if (list[i].level < list[index].level) return i;
+  return -1;
+}

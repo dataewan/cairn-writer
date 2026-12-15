@@ -22,7 +22,7 @@ export const vaultInfo = () => invoke<VaultInfo | null>("vault_info");
 export const setVault = (path: string) => invoke<VaultInfo>("set_vault", { path });
 export const listNotes = () => invoke<NoteSummary[]>("list_notes");
 export const listDesks = () => invoke<string[]>("list_desks");
-export const createNote = (title: string) => invoke<NoteSummary>("create_note", { title });
+export const createNote = (title: string, body?: string) => invoke<NoteSummary>("create_note", { title, body });
 export const createDesk = (title: string) => invoke<string>("create_desk", { title });
 export const noteBody = (id: string) => invoke<string>("note_body", { id });
 export const readFile = (path: string) => invoke<string>("read_file", { path });
@@ -32,5 +32,17 @@ export const writeFile = (path: string, text: string, base: string) => invoke<vo
 /** Rejects with "indexing" while the embeddings are being built. */
 export const suggest = (text: string, exclude: string[], n: number) => invoke<Suggestion[]>("suggest", { text, exclude, n });
 export const onIndexChanged = (f: () => void): Promise<UnlistenFn> => listen("index-changed", f);
+
+export type AskRequest = { title: string | null; outline: string[]; section: string; notes: string[] };
+export type AskPoint = { kind: string; title: string; text: string; research: string; notes: string[] };
+export const askSize = (request: AskRequest) => invoke<{ notes: number; words: number }>("ask_size", { request });
+export const askClaude = (request: AskRequest) => invoke<AskPoint[]>("ask_claude", { request });
+export const loadAsks = () => invoke<string>("load_asks");
+export const saveAsks = (json: string) => invoke<void>("save_asks", { json });
+export const editAskInstructions = () => invoke<void>("edit_ask_instructions");
+
+export type SearchHit = NoteSummary & { snippet: string };
+export const search = (query: string, n: number) => invoke<SearchHit[]>("search", { query, n });
+export const noteLinks = (id: string) => invoke<{ links: NoteSummary[]; backlinks: NoteSummary[] }>("note_links", { id });
 
 export const onVaultChanged = (f: () => void): Promise<UnlistenFn> => listen("vault-changed", f);

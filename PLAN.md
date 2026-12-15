@@ -100,17 +100,26 @@ All edits arrive as uncommitted changes. You review them with `git diff`, then c
 
 The desk is a writing app built around a Markdown editor, with your Zettelkasten alongside.
 
+The editor is always in the middle. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P opens any note or desk by title.
+
 ```
-┌──────────────┬───────────────────────────────────────┬─────────────────┐
-│ Desks        │ ▾ ## The problem                      │ From your notes │
-│ + new        │   Writing about attention, and how    │ related to “The │
-│              │   [context switching] costs…          │ problem”        │
-│ Notes        │   [attention residue] shows…          │ ┌─────────────┐ │
-│ search…      │ ▸ ## Why it matters  ⋯                │ │ title  date │ │
-│              │ ▾ ## What to do                       │ │ excerpt     │ │
-│              │   …                                   │ │ Link · More │ │
-└──────────────┴───────────────────────────────────────┴─────────────────┘
+┌──┬──────────────────┬──────────────────────────────────────┐
+│▤ │ OUTLINE          │ ← →  Desk · Attention essay          │
+│☰ │ Attention essay  │                                      │
+│⌕ │   The problem  ◀ │  ## The problem                      │
+│✦ │   Why it matters │  Writing about attention, and how    │
+│? │   What to do     │  [context switching] costs…          │
+│⌘P│                  │                                      │
+└──┴──────────────────┴──────────────────────────────────────┘
 ```
+
+| View | Shortcut | For |
+|---|---|---|
+| ▤ Desks | ⌃⌥1 | Desks, recently opened files, new desk or note, changing the vault folder |
+| ☰ Outline | ⌃⌥2 | The document's headings as a tree: click to jump, drag onto a sibling to move the section, limit the depth shown |
+| ⌕ Explore | ⌃⌥3 | Full-text search inside notes (every word must match), and the current note's links and backlinks (or a desk's linked notes). Read a note in place with *More*, link it, or open it |
+| ✦ Related | ⌃⌥4 | Notes related to the section being written, from local embeddings |
+| ? Ask | ⌃⌥5, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
 
 **Files**
 - New notes and desks can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
@@ -126,14 +135,20 @@ The desk is a writing app built around a Markdown editor, with your Zettelkasten
 - **Navigation:** ⌘[ and ⌘] (or the ← → buttons, or the mouse's back and forward buttons) go back and forward through where you've been: files you've opened and big jumps (10+ lines) within a file.
 - **Saving:** automatic, about half a second after typing stops. A save only happens if the file still holds what the editor last read. Otherwise the editor offers *Use the disk version* or *Keep mine*, so edits from other editors or agents are never lost.
 
-**Suggestions**
-- The right-hand panel shows notes related to the section the cursor is in (the whole document if the section is very short). It uses the local embeddings from `cairn similar`, so nothing leaves the machine.
+**Related**
+- The Related view shows notes related to the section the cursor is in (the whole document if the section is very short). It uses the local embeddings from `cairn similar`, so nothing leaves the machine.
 - Notes the document already links to are left out.
 - Each suggestion can be inserted as a link at the cursor, or expanded to the full note.
 - The index builds in the background when the app starts and updates as notes change.
 
+**Ask Claude**
+- *Ask Claude* (or ⌘⇧K) sends the current section, the document's outline and the related notes shown in the panel to Claude, through the `claude` CLI with no tools, using the person's own login. Private notes are never sent, and the button says how much will be sent.
+- What Claude is asked for is in `~/Library/Application Support/cairn/ask.md` (*Edit* opens it). By default it returns 4–6 points: ideas, gaps, counter-arguments and things to research, each citing the notes it draws on. Kinds are whatever the instructions name; the app only fixes the output format.
+- Each point can be saved as a new note (linked to its sources), have its sources linked at the cursor, or be dismissed. Nothing goes into the draft unless chosen.
+- Every ask is kept: running asks carry on when you switch views (the ? icon shows a dot), and an *Earlier* list reopens past results, with *Go to section* jumping back to the heading. The last 50 are saved in `asks.json` in the app's data folder.
+- `ask_model` in `desk.json` picks the model (e.g. `"sonnet"`); otherwise it's Claude Code's default.
+
 **Later**
-- An optional *Ask Claude* action for richer suggestions (ideas, gaps, counter-arguments) on the current section. This sends text to Claude, so it's always explicit.
 - Generating prose for a section from the notes it links to.
 
 ## 5. Not in scope
@@ -149,7 +164,7 @@ The desk is a writing app built around a Markdown editor, with your Zettelkasten
 3. **Embeddings.** `cairn similar` and the `/connect` skill. *Done when* a `/connect` pass over 20 orphan notes yields links you'd actually keep.
 4. **Desk, read-only.** Tauri shell, desk outline with cards and link arcs, live reload. (Superseded: the outline column and arcs were replaced by the editor below.)
 5. **Desk, writing.** The editor: live preview, formatting, `[[` links, moving blocks and sections, folding, safe autosave; desks as `cairn-*.md`; suggestions from local embeddings.
-6. **Desk, generation.** *Ask Claude* suggestions and prose generation for a section.
+6. **Desk, generation.** *Ask Claude* points for a section (done); prose generation for a section (later).
 
 Milestones 1–3 are useful on their own, before any UI exists.
 
@@ -167,5 +182,5 @@ Drafts will eventually be compiled into polished layouts, probably long-form doc
 - **Desk storage:** one Markdown file per desk, which holds all the state (§4C).
 - **Desk location:** `cairn-<name>.md` next to the notes, not a `desks/` folder, so links in desks are the same `./id.md` links as in notes.
 - **Editing:** the desk is built around its own editor for desks and notes. The Neovim integration was removed.
-- **Desk layout:** the outline column and link arcs were removed; folding and moving sections in the editor replace them, and the right-hand panel suggests related notes.
+- **Desk layout:** an activity bar switching one side panel between Desks, Outline, Explore, Related and Ask, with quick open (⌘P) instead of a permanent notes list.
 - **No cards:** the `<!-- note: … -->` card lines were removed. A section's source notes are simply the notes it links to.

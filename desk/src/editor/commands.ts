@@ -2,7 +2,7 @@
 import { startCompletion } from "@codemirror/autocomplete";
 import { foldable, foldAll, foldedRanges, foldEffect, unfoldAll, unfoldEffect } from "@codemirror/language";
 import { EditorSelection, type StateCommand } from "@codemirror/state";
-import type { Command, EditorView, KeyBinding } from "@codemirror/view";
+import { EditorView, type Command, type KeyBinding } from "@codemirror/view";
 import { headingLevel, moveBlock, moveSection, sectionAt, type Move } from "./structure";
 
 /** Wraps the selection (or the word at the cursor) in `mark`, or unwraps it if already wrapped. */
@@ -118,6 +118,38 @@ const moveSectionBy =
   (dir: -1 | 1): Command =>
   (view) =>
     applyMove(view, (lines, at) => moveSection(lines, at, dir));
+
+/**
+ * Moves the section headed at 0-based `line` past `steps` sibling sections (negative = up),
+ * as one change, keeping it collapsed if it was. Used by dragging in the outline.
+ */
+export function moveSectionSteps(view: EditorView, line: number, steps: number): boolean {
+  let lines = view.state.doc.toString().split("\n");
+  let at = line;
+  let first: Move | null = null;
+  for (let i = 0; i < Math.abs(steps); i++) {
+    const r = moveSection(lines, at, steps < 0 ? -1 : 1);
+    if (!r) break;
+    first ??= r;
+    lines = r.lines;
+    at = r.moved.start;
+  }
+  if (!first) return false;
+  const wasFolded = isFolded(view, first.from.start);
+  const offsets = lineOffsets(lines);
+  view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: lines.join("\n") },
+    selection: { anchor: offsets[at] },
+    effects: EditorView.scrollIntoView(offsets[at], { y: "start" }),
+    userEvent: "move",
+  });
+  if (wasFolded) {
+    const heading = view.state.doc.line(at + 1);
+    const range = foldable(view.state, heading.from, heading.to);
+    if (range) view.dispatch({ effects: foldEffect.of(range) });
+  }
+  return true;
+}
 
 /** Folds or unfolds the section the cursor is in. */
 const toggleSection: Command = (view) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkedIds } from "./Suggestions";
+import { linkedIds } from "./related";
 import { classify, noteIdFromUrl } from "./links";
 
 describe("linked notes", () => {
