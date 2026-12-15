@@ -34,7 +34,7 @@ Consequences:
 Note {
   id:       "202006100416-realtime-personalisation-bigtable"  // filename stem
   created:  2020-06-10T04:16                                   // from the filename
-  title:    first `# heading`, else slug → words
+  title:    a `# heading` in the first five lines, else slug → words
   private:  matched by .gitignore
   body:     raw markdown
   links:    [Link]
@@ -50,11 +50,13 @@ Link extraction rules (`pulldown-cmark`, which skips code blocks):
 - An internal link is a relative link to a `.md` file. `./x.md` and `x.md` are equivalent because the folder is flat.
 - Trim whitespace inside the parentheses: about 85 existing links have stray spaces, like `( 2020…md )`.
 - Decode `%20`. Drop `#anchor`.
-- Ignore `http(s):`, `mailto:` and links to images. Images can be shown on cards later.
+- Ignore `http(s):`, `mailto:` and image syntax (`![]()`). A plain link to an image or another existing file is recorded as a file link, not a dangling one.
+- `[[id]]` and `[[id|text]]` wikilinks count as links too; `cairn lint` suggests the Markdown equivalent.
 - Record a link to a missing file as **dangling**.
 - **Edge label:** use the link text, unless it's generic ("here", "this", "link", empty, or the target's id, filename or slug). In that case use `context`.
 - A link from a shared note to a private note becomes an edge, but the private note's text is never used in labels or prompts.
-- Files that don't match `YYYYMMDDHHMM-*.md` (e.g. `TODO.md`) are listed but are not part of the graph.
+- Files that don't match `YYYYMMDDHHMM-*.md` (e.g. `TODO.md`) are listed but are not part of the graph. Desks (`cairn-*.md`) and agent files (`AGENTS.md`, `CLAUDE.md`) are skipped entirely.
+- A filename whose timestamp isn't a real date (e.g. month 13) stays in the graph and is reported by `cairn lint`.
 
 ## 4. Components
 

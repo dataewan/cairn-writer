@@ -31,7 +31,25 @@ cairn similar --text "…"    # notes similar to a topic or idea
 
 `<note>` can be a filename, an id, or any fragment that matches a single note, e.g. `cairn show bigtable`.
 
-Add `--json` to any command for machine-readable output.
+Add `--json` to any command for machine-readable output. `cairn graph --json` looks like this; an edge's `label` is its link text, or the sentence around the link when the text just names the note:
+
+```json
+{
+  "notes": [{ "id": "…", "title": "…", "created": "2020-06-10T04:16", "private": false }],
+  "edges": [{ "from": "…", "to": "…", "label": "…", "text": "…", "context": "…" }],
+  "dangling": [{ "from": "…", "target": "…" }]
+}
+```
+
+`cairn lint` reports these, and exits with an error status if there are any errors:
+
+| Rule | Severity | What |
+|---|---|---|
+| `dangling-link` | error | A link to a `.md` file that doesn't exist |
+| `invalid-date` | error | A filename timestamp that isn't a real date |
+| `wikilink` | warning | A `[[…]]` link, with the Markdown link to use instead |
+| `self-link` | info | A note links to itself |
+| `loose-file` | info | A `.md` file that isn't named `YYYYMMDDHHMM-slug.md` (desks and `AGENTS.md` excepted) |
 
 Notes matched by the vault's `.gitignore` are private. They're marked 🔒 and left out of `graph --json` unless you pass `--include-private`.
 
@@ -58,6 +76,8 @@ pnpm tauri build    # build Cairn Desk.app
 
 The desk is a Markdown editor with live preview, six heading levels, tables, `[[` note links, ⌥↑/⌥↓ to move paragraphs and ⌥⇧↑/⌥⇧↓ to move sections, and ⌘. to fold sections (*Shortcuts* in the app lists them all). New notes and desks can be created from the sidebar. Alongside, a panel suggests notes related to the section you're writing, using the local embeddings. Everything updates live as files change on disk.
 
+The app finds your notes folder from `$ZETTELKASTENDIR` when it's started from a terminal (`pnpm tauri dev`). Opened from Finder, it uses the folder saved in `~/Library/Application Support/cairn/desk.json`, and on first launch asks you to choose one. Click the folder name at the bottom of the sidebar to change it.
+
 ## Development
 
 ```sh
@@ -69,7 +89,7 @@ Snapshots use [insta](https://insta.rs). After an intended output change, run `c
 
 ## Status
 
-- [x] Milestone 1: parser and `cairn` CLI ([MILESTONE-1.md](MILESTONE-1.md))
+- [x] Milestone 1: parser and `cairn` CLI
 - [x] Milestone 2: maintenance with Claude Code (`cairn new`, privacy hook, skills)
 - [x] Milestone 3: embeddings, `cairn similar` and `/connect`
 - [x] Milestone 4: the desk, read-only
