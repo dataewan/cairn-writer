@@ -6,4 +6,6 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { port: 5173, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
+  // The bundle loads from disk inside the app, so its size doesn't matter the way it would on the web.
+  build: { chunkSizeWarningLimit: 2000 },
 });
