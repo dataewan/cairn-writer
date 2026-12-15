@@ -387,6 +387,9 @@ export default function App() {
                 {titleOf(opened.path)}
                 {currentNote?.private && " 🔒"}
                 {created && <span className="created">{formatNoteTime(created)}</span>}
+                <span className="filename" title="Filename">
+                  {opened.path.split("/").pop()}
+                </span>
               </span>
               <div className="actions">
                 {currentNote && !currentDesk && (
