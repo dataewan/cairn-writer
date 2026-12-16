@@ -6,7 +6,7 @@ A writing app for a maintained Zettelkasten, plus AI-assisted maintenance.
 
 - **The vault stays exactly as it is.** It is one flat folder of Markdown notes in Git (`~/Desktop/zettelkasten`), edited by hand (in Cairn Writer or any editor). Nothing in this project requires changing how notes are written.
 - **Build only what doesn't exist.** Git is the version control and the review step, and Claude Code does maintenance. The one app is **Cairn Writer**: an editor for drafts and notes, with the Zettelkasten alongside, where notes are turned into writing.
-- **The app never edits notes behind your back.** Notes change only when you edit them (in the app or another editor) or accept a proposed Git diff. The app's own actions (such as generating prose) write only to draft files (`cairn-*.md`).
+- **Nothing edits notes behind your back.** Notes change only when you edit them, when you ask the app to make one (a new note, a captured source, an Ask Claude point), or when you accept an agent's proposed Git diff.
 - **`.gitignore` marks a note as private.** Ignored notes stay on the machine. They appear locally in the CLI and the app, with a lock, but are never sent to a model (see §4).
 - **No database.** Notes are re-parsed in memory on startup and on change. The only cached derived data is embeddings, stored in a file keyed by content hash.
 
@@ -64,14 +64,16 @@ Link extraction rules (`pulldown-cmark`, which skips code blocks):
 Gives facts about the vault to you and to Claude:
 
 ```
-cairn new "title"           # creates YYYYMMDDHHMM-slug.md, prints the path
-cairn backlinks <note>
-cairn orphans               # notes with no links in or out
 cairn lint                  # dangling links, wikilinks, self-links, misnamed files
-cairn similar <note> [-n 10]   # embedding neighbours that aren't already linked
+cairn orphans               # notes with no links in or out
+cairn backlinks <note>
+cairn show <note>
+cairn similar <note> [-n 10]    # embedding neighbours that aren't already linked
+cairn similar --text "…"        # the same for a topic or idea
 cairn graph --json          # notes and edges, for scripts and Claude
-cairn mv <old> <new>        # rename and rewrite incoming links (rarely needed)
-cairn guard                 # Claude Code hook: blocks reads of gitignored files (see Privacy)
+cairn drafts                # list drafts
+cairn new <title words>     # creates YYYYMMDDHHMM-slug.md, prints the path
+cairn guard                 # Claude Code hook: blocks access to gitignored files (see Privacy)
 ```
 
 Privacy (the rules are enforced in `core`, so the CLI and the app behave the same):
@@ -92,6 +94,7 @@ An `AGENTS.md` in the vault (installed from `cairn-kit/`) describes the conventi
 - **`/new-note`** — creates a note with `cairn new` and suggests links to and from existing notes.
 - **`/connect [note|topic]`** — uses `cairn similar` to shortlist candidates, reads them, and proposes links with descriptive text.
 - **`/research [topic]`** — looks at clusters, orphans and dangling links to suggest gaps, open questions and things to read.
+- **`/capture <url|file>`** — turns a web page or file into one note, with the source as its first line (a PDF is copied into the vault beside it).
 - **`/tidy`** — runs `cairn lint` and proposes fixes.
 
 All edits arrive as uncommitted changes. You review them with `git diff`, then commit or discard.
@@ -109,6 +112,8 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 │⌕ │   The problem  ◀ │  ## The problem                      │
 │✦ │   Why it matters │  Writing about attention, and how    │
 │? │   What to do     │  [context switching] costs…          │
+│◫ │                  │                                      │
+│⤓ │                  │                                      │
 │⌘P│                  │                                      │
 └──┴──────────────────┴──────────────────────────────────────┘
 ```
@@ -167,11 +172,11 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 1. **`core` + `cairn` CLI.** Parser with the link rules above, tested against the real vault, plus `backlinks`, `orphans`, `lint` and `graph --json`. *Done when* `cairn lint` on the real vault produces a list you agree with.
 2. **Maintenance.** Vault `AGENTS.md`, the `cairn guard` hook, `cairn new` and the `/new-note`, `/tidy` and `/research` skills.
 3. **Embeddings.** `cairn similar` and the `/connect` skill. *Done when* a `/connect` pass over 20 orphan notes yields links you'd actually keep.
-4. **App, read-only.** Tauri shell, outline with cards and link arcs, live reload. (Superseded: the outline column and arcs were replaced by the editor below.)
-5. **App, writing.** The editor: live preview, formatting, `[[` links, moving blocks and sections, folding, safe autosave; drafts as `cairn-*.md`; suggestions from local embeddings.
-6. **App, generation.** *Ask Claude* points for a section (done); prose generation for a section (later).
+4. **App, read-only.** Tauri shell, outline with cards and link arcs, live reload. Superseded by 5.
+5. **App, writing.** The editor, the side panels, drafts as `cairn-*.md`, related notes from local embeddings.
+6. **App, Claude.** Ask Claude for a section and for the Shelf, and Capture. Prose generation for a section is still to do.
 
-Milestones 1–3 are useful on their own, before any UI exists.
+All done except prose generation and export (§7). Milestones 1–3 are useful on their own, without the app.
 
 ## 7. Output formats (later)
 
@@ -187,6 +192,6 @@ Drafts will eventually be compiled into polished layouts, probably long-form doc
 - **Draft storage:** one Markdown file per draft, which holds all the state (§4C).
 - **Draft location:** `cairn-<name>.md` next to the notes, not a `drafts/` folder, so links in drafts are the same `./id.md` links as in notes.
 - **Editing:** the app is built around its own editor for drafts and notes. The Neovim integration was removed.
-- **App layout:** an activity bar switching one side panel between Drafts, Outline, Explore, Related and Ask, with quick open (⌘P) instead of a permanent notes list.
+- **App layout:** an activity bar switching one side panel between Drafts, Outline, Explore, Related, Ask, Shelf and Capture, with quick open (⌘P) instead of a permanent notes list.
 - **No cards:** the `<!-- note: … -->` card lines were removed. A section's source notes are simply the notes it links to.
 - **Names:** the app is Cairn Writer (it was Cairn Desk), and the `cairn-<name>.md` writing files are drafts (they were desks).

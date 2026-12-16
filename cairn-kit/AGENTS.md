@@ -9,7 +9,7 @@ A flat folder of short Markdown notes, written by hand and versioned with Git. T
 - Filenames are `YYYYMMDDHHMM-slug.md`, e.g. `202006100416-realtime-personalisation-bigtable.md`. The timestamp is when the note was created. The filename without `.md` is the note's id.
 - Create notes with `cairn new <title words>`, which picks the timestamp and slug and prints the path. Never invent a timestamp.
 - No frontmatter, and no title heading needed. Most notes start straight in with prose, a list or a link.
-- Write in the owner's voice: plain, direct, first person where it fits, British spelling. Keep notes short and about one idea. Don't pad, summarise or add headings the note doesn't need.
+- Write in the owner's voice: plain, direct, first person where it fits, British spelling. Keep notes short and about one idea. Don't pad, or add headings the note doesn't need.
 
 ## Links
 
@@ -43,5 +43,6 @@ cairn lint               # dangling links, wikilinks, self-links, misnamed files
 cairn graph --json       # every note and link
 cairn similar <note>     # notes similar in meaning but not linked yet (local embeddings)
 cairn similar --text "…" # notes similar to a topic or idea
+cairn drafts             # list the drafts (cairn-<name>.md)
 cairn new <title words>  # create an empty note, prints its path
 ```
