@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Cairn Desk",
+  "productName": "Cairn Writer",
   "version": "0.1.0",
-  "identifier": "dev.cairnwriter.desk",
+  "identifier": "dev.cairnwriter.writer",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Cairn Desk",
+        "title": "Cairn Writer",
         "width": 1440,
         "height": 900,
         "minWidth": 900,

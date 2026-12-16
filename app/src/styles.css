@@ -71,7 +71,7 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .view input[type="search"], .new-item input { width: 100%; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; }
 .new-item .error { margin: 0 0 6px; }
-.desks-view footer { margin-top: auto; padding-top: 16px; font-size: 12px; }
+.drafts-view footer { margin-top: auto; padding-top: 16px; font-size: 12px; }
 
 /* Outline */
 .depth { display: flex; gap: 2px; align-items: center; font-size: 11px; color: var(--muted); margin: 4px 0 8px; }

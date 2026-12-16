@@ -1,7 +1,7 @@
-export type View = "desks" | "outline" | "explore" | "related" | "ask" | "shelf" | "capture";
+export type View = "drafts" | "outline" | "explore" | "related" | "ask" | "shelf" | "capture";
 
 export const VIEWS: { id: View; icon: string; label: string; key: string }[] = [
-  { id: "desks", icon: "▤", label: "Desks", key: "1" },
+  { id: "drafts", icon: "▤", label: "Drafts", key: "1" },
   { id: "outline", icon: "☰", label: "Outline", key: "2" },
   { id: "explore", icon: "⌕", label: "Explore notes", key: "3" },
   { id: "related", icon: "✦", label: "Related notes", key: "4" },
@@ -22,7 +22,7 @@ export default function ActivityBar({ active, busy = [], onChoose, onQuickOpen }
         </button>
       ))}
       <div className="spacer" />
-      <button title="Open a note or desk (⌘P)" onClick={onQuickOpen}>
+      <button title="Open a note or draft (⌘P)" onClick={onQuickOpen}>
         ⌘P
       </button>
     </nav>

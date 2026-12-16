@@ -15,7 +15,7 @@ import { canStep, emptyHistory, step, visit, type History, type Place } from "./
 import { follow } from "./links";
 import { useRelated } from "./related";
 import ActivityBar, { VIEWS, type View } from "./views/ActivityBar";
-import DesksView, { type Recent } from "./views/DesksView";
+import DraftsView, { type Recent } from "./views/DraftsView";
 import ExploreView from "./views/ExploreView";
 import OutlineView from "./views/OutlineView";
 import RelatedView from "./views/RelatedView";
@@ -42,15 +42,25 @@ function store(key: string, value: unknown) {
   }
 }
 
-const deskName = (path: string) => /(?:^|\/)cairn-(.+)\.md$/.exec(path)?.[1] ?? null;
+/**
+ * The remembered side-panel view. A view that no longer exists (e.g. from before a rename) falls
+ * back to Drafts; `allowHidden` keeps a remembered "panel hidden".
+ */
+function storedView(allowHidden: boolean): View | null {
+  const v = stored<View | null>(LAST_VIEW, "drafts");
+  if (v === null) return allowHidden ? null : "drafts";
+  return VIEWS.some((x) => x.id === v) ? v : "drafts";
+}
+
+const draftName = (path: string) => /(?:^|\/)cairn-(.+)\.md$/.exec(path)?.[1] ?? null;
 
 export default function App() {
   const [vault, setVault] = useState<ipc.VaultInfo | null | undefined>(undefined);
   const [notes, setNotes] = useState<ipc.NoteSummary[]>([]);
-  const [desks, setDesks] = useState<string[]>([]);
+  const [drafts, setDrafts] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState<ipc.Target | null>(stored(LAST_OPEN, null));
-  const [view, setView] = useState<View | null>(stored(LAST_VIEW, "desks"));
+  const [view, setView] = useState<View | null>(() => storedView(true));
   const [quickOpen, setQuickOpen] = useState(false);
   const [goto, setGoto] = useState<{ pos?: number; heading?: string; n: number } | null>(null);
   const [history, setHistory] = useState<History>(emptyHistory);
@@ -80,9 +90,9 @@ export default function App() {
     const info = await ipc.vaultInfo();
     setVault(info);
     if (!info) return;
-    const [ns, ds] = await Promise.all([ipc.listNotes(), ipc.listDesks()]);
+    const [ns, ds] = await Promise.all([ipc.listNotes(), ipc.listDrafts()]);
     setNotes(ns);
-    setDesks(ds);
+    setDrafts(ds);
   }, []);
 
   useEffect(() => {
@@ -136,7 +146,7 @@ export default function App() {
       if (next) store(LAST_VIEW, next);
       return next;
     });
-  const togglePanel = () => setView((current) => (current ? null : stored<View>(LAST_VIEW, "desks")));
+  const togglePanel = () => setView((current) => (current ? null : storedView(false)));
   const showView = (v: View) => {
     setView(v);
     store(LAST_VIEW, v);
@@ -153,9 +163,9 @@ export default function App() {
     window.setTimeout(() => setToast((t) => (t === text ? null : t)), 2000);
   };
 
-  /** ⌘⇧S: shelve the open note, or (in a desk) the note linked at the cursor. */
+  /** ⌘⇧S: shelve the open note, or (in a draft) the note linked at the cursor. */
   const shelveHere = () => {
-    const id = (opened?.note && !deskName(opened.path) ? opened.note : null) ?? editor.current?.linkAtCursor() ?? null;
+    const id = (opened?.note && !draftName(opened.path) ? opened.note : null) ?? editor.current?.linkAtCursor() ?? null;
     const note = id ? notesById.get(id) : undefined;
     if (!note) return say("Put the cursor on a link to a note to shelve it");
     shelf.add(note.id);
@@ -211,8 +221,8 @@ export default function App() {
   }, []);
 
   const root = vault ? vault.root.replace(/\/$/, "") : "";
-  const deskPath = (name: string) => `${root}/cairn-${name}.md`;
-  const openDesk = (name: string) => show({ path: deskPath(name) });
+  const draftPath = (name: string) => `${root}/cairn-${name}.md`;
+  const openDraft = (name: string) => show({ path: draftPath(name) });
   const openNote = (note: ipc.NoteSummary) => show({ path: note.path, note: note.id });
   const openNoteById = (id: string) => {
     const note = notesById.get(id);
@@ -252,10 +262,10 @@ export default function App() {
     openNote(note);
   };
 
-  const createDesk = async (title: string) => {
-    const name = await ipc.createDesk(title);
-    setDesks(await ipc.listDesks());
-    openDesk(name);
+  const createDraft = async (title: string) => {
+    const name = await ipc.createDraft(title);
+    setDrafts(await ipc.listDrafts());
+    openDraft(name);
   };
 
   const chooseVault = async () => {
@@ -271,22 +281,22 @@ export default function App() {
     }
   };
 
-  const titleOf = (path: string) => deskName(path) ?? notesByPath.get(path)?.title ?? path.split("/").pop() ?? path;
+  const titleOf = (path: string) => draftName(path) ?? notesByPath.get(path)?.title ?? path.split("/").pop() ?? path;
   const recent: Recent[] = [];
   for (const e of [...history.entries].reverse()) {
     if (recent.length >= RECENT_SHOWN) break;
-    if (e.path !== opened?.path && !recent.some((r) => r.path === e.path)) recent.push({ path: e.path, title: titleOf(e.path), desk: !!deskName(e.path) });
+    if (e.path !== opened?.path && !recent.some((r) => r.path === e.path)) recent.push({ path: e.path, title: titleOf(e.path), draft: !!draftName(e.path) });
   }
   const openables: Openable[] = useMemo(
-    () => [...desks.map((d) => ({ path: `${root}/cairn-${d}.md`, title: d, desk: d })), ...[...notes].reverse().map((n) => ({ path: n.path, title: n.title, note: n }))],
-    [desks, notes, root],
+    () => [...drafts.map((d) => ({ path: `${root}/cairn-${d}.md`, title: d, draft: d })), ...[...notes].reverse().map((n) => ({ path: n.path, title: n.title, note: n }))],
+    [drafts, notes, root],
   );
 
   if (vault === undefined) return null;
   if (vault === null) {
     return (
       <div className="welcome">
-        <h1>Cairn Desk</h1>
+        <h1>Cairn Writer</h1>
         <p>Choose the folder that holds your notes.</p>
         <button onClick={chooseVault}>Choose folder…</button>
         {error && <p className="error">{error}</p>}
@@ -294,9 +304,9 @@ export default function App() {
     );
   }
 
-  const currentDesk = opened ? deskName(opened.path) : null;
+  const currentDraft = opened ? draftName(opened.path) : null;
   const currentNote = opened?.note ? notesById.get(opened.note) : undefined;
-  const created = currentNote && !currentDesk ? noteTime(currentNote.id) : null;
+  const created = currentNote && !currentDraft ? noteTime(currentNote.id) : null;
   const viewLabel = VIEWS.find((v) => v.id === view)?.label;
 
   return (
@@ -319,15 +329,15 @@ export default function App() {
               ×
             </button>
           </header>
-          {view === "desks" && (
-            <DesksView
+          {view === "drafts" && (
+            <DraftsView
               vault={vault}
-              desks={desks}
-              current={currentDesk}
+              drafts={drafts}
+              current={currentDraft}
               recent={recent}
-              onOpenDesk={openDesk}
+              onOpenDraft={openDraft}
               onOpenPath={openPath}
-              onCreateDesk={createDesk}
+              onCreateDraft={createDraft}
               onCreateNote={createNote}
               onChooseVault={chooseVault}
             />
@@ -390,7 +400,7 @@ export default function App() {
                 </button>
               </div>
               <span className="crumb current">
-                {currentDesk ? "Desk · " : ""}
+                {currentDraft ? "Draft · " : ""}
                 {titleOf(opened.path)}
                 {currentNote?.private && " 🔒"}
                 {created && <span className="created">{formatNoteTime(created)}</span>}
@@ -399,7 +409,7 @@ export default function App() {
                 </span>
               </span>
               <div className="actions">
-                {currentNote && !currentDesk && (
+                {currentNote && !currentDraft && (
                   <button className={shelf.has(currentNote.id) ? "toggle on" : "toggle"} title="Shelve this note (⌘⇧S)" onClick={() => shelf.toggle(currentNote.id)}>
                     {shelf.has(currentNote.id) ? "On the shelf" : "Shelve"}
                   </button>
@@ -439,7 +449,7 @@ export default function App() {
           </>
         ) : (
           <div className="empty">
-            <p>Press ⌘P to open a note or desk, or make a new desk in the Desks panel (⌃⌥1).</p>
+            <p>Press ⌘P to open a note or draft, or make a new draft in the Drafts panel (⌃⌥1).</p>
           </div>
         )}
       </main>
@@ -451,8 +461,8 @@ export default function App() {
 }
 
 const SHORTCUTS: [string, string][] = [
-  ["⌘P", "open a note or desk"],
-  ["⌃⌥1 … ⌃⌥7", "Desks, Outline, Explore, Related, Ask Claude, Shelf, Capture"],
+  ["⌘P", "open a note or draft"],
+  ["⌃⌥1 … ⌃⌥7", "Drafts, Outline, Explore, Related, Ask Claude, Shelf, Capture"],
   ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
   ["⌘\\", "show or hide the side panel"],
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],

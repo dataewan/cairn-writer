@@ -5,7 +5,7 @@ A flat folder of short Markdown notes, written by hand and versioned with Git. T
 ## Notes
 
 - One flat folder. No subfolders for notes (`.trash/` and dotfolders are not notes).
-- `cairn-<name>.md` files are **desks**: drafts of longer writing built from notes, edited in the Cairn Desk app. They aren't notes. Don't edit them unless asked.
+- `cairn-<name>.md` files are **drafts**: longer pieces of writing built from notes, edited in the Cairn Writer app. They aren't notes. Don't edit them unless asked.
 - Filenames are `YYYYMMDDHHMM-slug.md`, e.g. `202006100416-realtime-personalisation-bigtable.md`. The timestamp is when the note was created. The filename without `.md` is the note's id.
 - Create notes with `cairn new <title words>`, which picks the timestamp and slug and prints the path. Never invent a timestamp.
 - No frontmatter, and no title heading needed. Most notes start straight in with prose, a list or a link.

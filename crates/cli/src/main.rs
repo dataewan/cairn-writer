@@ -70,8 +70,8 @@ enum Command {
         #[arg(long, env = "OLLAMA_HOST", default_value = cairn_core::embed::DEFAULT_OLLAMA)]
         ollama: String,
     },
-    /// List the desks (cairn-<name>.md files) in the vault.
-    Desks,
+    /// List the drafts (cairn-<name>.md files) in the vault.
+    Drafts,
     /// Claude Code PreToolUse hook: reads the hook's JSON on stdin and blocks any tool
     /// call that would read or change a private (gitignored) file in the vault.
     Guard,
@@ -121,7 +121,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Similar { note, text, n, include_linked, include_private, model, ollama } => {
             similar(&vault, note.as_deref(), text.as_deref(), n, include_linked, include_private, &model, &ollama, cli.json)?
         }
-        Command::Desks => desks(&vault, cli.json),
+        Command::Drafts => drafts(&vault, cli.json),
         Command::Guard | Command::New { .. } => unreachable!(),
     };
     print!("{out}");
@@ -300,10 +300,10 @@ fn similar(
     Ok(out)
 }
 
-fn desks(vault: &Vault, as_json: bool) -> String {
-    let names = cairn_core::desk::Desk::list(vault);
+fn drafts(vault: &Vault, as_json: bool) -> String {
+    let names = cairn_core::draft::Draft::list(vault);
     if as_json {
         return pretty(json!(names));
     }
-    if names.is_empty() { "no desks yet; create cairn-<name>.md in the vault\n".into() } else { names.join("\n") + "\n" }
+    if names.is_empty() { "no drafts yet; create cairn-<name>.md in the vault\n".into() } else { names.join("\n") + "\n" }
 }

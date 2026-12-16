@@ -423,7 +423,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cairn-desk"
+name = "cairn-writer"
 version = "0.1.0"
 dependencies = [
  "anyhow",

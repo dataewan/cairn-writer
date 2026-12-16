@@ -1,45 +1,45 @@
-//! Desks: one Markdown file per piece of writing, `cairn-<name>.md`, next to the notes so
+//! Drafts: one Markdown file per piece of writing, `cairn-<name>.md`, next to the notes so
 //! links work the same way.
 
 use std::path::PathBuf;
 
 use crate::{Error, Result, Vault};
 
-/// Desk files are `cairn-<name>.md` in the vault folder.
+/// Draft files are `cairn-<name>.md` in the vault folder.
 pub const PREFIX: &str = "cairn-";
 
-/// Whether a filename in the vault is a desk.
-pub fn is_desk_file(name: &str) -> bool {
+/// Whether a filename in the vault is a draft.
+pub fn is_draft_file(name: &str) -> bool {
     name.strip_prefix(PREFIX).and_then(|n| n.strip_suffix(".md")).is_some_and(|n| !n.is_empty())
 }
 
-/// A desk is just its file; these are the operations on desk files.
-pub struct Desk;
+/// A draft is just its file; these are the operations on draft files.
+pub struct Draft;
 
-impl Desk {
-    /// Names of the desks in the vault, sorted.
+impl Draft {
+    /// Names of the drafts in the vault, sorted.
     pub fn list(vault: &Vault) -> Vec<String> {
         let Ok(entries) = std::fs::read_dir(&vault.root) else { return Vec::new() };
         let mut names: Vec<String> = entries
             .flatten()
             .filter_map(|e| {
                 let file = e.file_name().into_string().ok()?;
-                is_desk_file(&file).then(|| file[PREFIX.len()..file.len() - 3].to_string())
+                is_draft_file(&file).then(|| file[PREFIX.len()..file.len() - 3].to_string())
             })
             .collect();
         names.sort();
         names
     }
 
-    /// Creates `cairn-<slug of title>.md` containing just the title, and returns the desk's
-    /// name. Fails if a desk with that name already exists.
+    /// Creates `cairn-<slug of title>.md` containing just the title, and returns the draft's
+    /// name. Fails if a draft with that name already exists.
     pub fn create(vault: &Vault, title: &str) -> Result<String> {
         let title = title.trim();
         let name = crate::slugify(title);
         if name.is_empty() {
             return Err(Error::BadTitle(title.to_string()));
         }
-        let path = Desk::path(vault, &name);
+        let path = Draft::path(vault, &name);
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|source| match source.kind() {
             std::io::ErrorKind::AlreadyExists => Error::Exists(path.clone()),
             _ => Error::Create { path: path.clone(), source },
@@ -60,22 +60,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn creates_desks() {
-        let root = std::env::temp_dir().join(format!("cairn-desk-create-{}", std::process::id()));
+    fn creates_drafts() {
+        let root = std::env::temp_dir().join(format!("cairn-writer-create-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let vault = Vault::load(&root).unwrap();
-        assert_eq!(Desk::create(&vault, " Boehm's Curve essay ").unwrap(), "boehms-curve-essay");
+        assert_eq!(Draft::create(&vault, " Boehm's Curve essay ").unwrap(), "boehms-curve-essay");
         assert_eq!(std::fs::read_to_string(root.join("cairn-boehms-curve-essay.md")).unwrap(), "# Boehm's Curve essay\n");
-        assert_eq!(Desk::list(&vault), vec!["boehms-curve-essay"]);
-        assert!(matches!(Desk::create(&vault, "boehms curve essay"), Err(Error::Exists(_))));
-        assert!(matches!(Desk::create(&vault, "—"), Err(Error::BadTitle(_))));
+        assert_eq!(Draft::list(&vault), vec!["boehms-curve-essay"]);
+        assert!(matches!(Draft::create(&vault, "boehms curve essay"), Err(Error::Exists(_))));
+        assert!(matches!(Draft::create(&vault, "—"), Err(Error::BadTitle(_))));
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
-    fn lists_fixture_desks() {
+    fn lists_fixture_drafts() {
         let vault = Vault::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/vault")).unwrap();
-        assert_eq!(Desk::list(&vault), vec!["systems"]);
-        assert!(is_desk_file("cairn-x.md") && !is_desk_file("cairn-.md") && !is_desk_file("202001010900-cairn-x.md"));
+        assert_eq!(Draft::list(&vault), vec!["systems"]);
+        assert!(is_draft_file("cairn-x.md") && !is_draft_file("cairn-.md") && !is_draft_file("202001010900-cairn-x.md"));
     }
 }

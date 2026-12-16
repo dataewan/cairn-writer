@@ -292,7 +292,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Calls the real `claude` CLI: `cargo test -p cairn-desk -- --ignored`.
+    /// Calls the real `claude` CLI: `cargo test -p cairn-writer -- --ignored`.
     #[test]
     #[ignore]
     fn asks_claude_for_real() {
@@ -305,7 +305,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Calls the real `claude` CLI about a shelf: `cargo test -p cairn-desk -- --ignored`.
+    /// Calls the real `claude` CLI about a shelf: `cargo test -p cairn-writer -- --ignored`.
     #[test]
     #[ignore]
     fn asks_claude_about_the_shelf_for_real() {

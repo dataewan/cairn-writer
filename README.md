@@ -1,6 +1,6 @@
 # cairn-writer
 
-Tools for a Zettelkasten of short Markdown notes: find links and problems, maintain notes with Claude, and eventually turn notes into writing on a desk.
+Tools for a Zettelkasten of short Markdown notes: find links and problems, maintain notes with Claude, and turn notes into writing in Cairn Writer.
 
 The notes are a single flat folder of `YYYYMMDDHHMM-slug.md` files, linked with ordinary Markdown links (`[text](./202006100416-some-note.md)`). Notes are written in any editor and versioned with Git. cairn only reads them.
 
@@ -21,7 +21,7 @@ cairn orphans               # notes with no links in or out
 cairn backlinks <note>      # notes that link to <note>
 cairn show <note>           # title, date, links and backlinks for one note
 cairn graph --json          # every note and link, for scripts and Claude
-cairn desks                 # list desks (cairn-<name>.md)
+cairn drafts                 # list drafts (cairn-<name>.md)
 cairn new <title words>     # create an empty YYYYMMDDHHMM-slug.md note, print its path
 cairn similar <note>        # notes similar in meaning that aren't linked to it yet
 cairn similar --text "…"    # notes similar to a topic or idea
@@ -49,7 +49,7 @@ Add `--json` to any command for machine-readable output. `cairn graph --json` lo
 | `invalid-date` | error | A filename timestamp that isn't a real date |
 | `wikilink` | warning | A `[[…]]` link, with the Markdown link to use instead |
 | `self-link` | info | A note links to itself |
-| `loose-file` | info | A `.md` file that isn't named `YYYYMMDDHHMM-slug.md` (desks and `AGENTS.md` excepted) |
+| `loose-file` | info | A `.md` file that isn't named `YYYYMMDDHHMM-slug.md` (drafts and `AGENTS.md` excepted) |
 
 Notes matched by the vault's `.gitignore` are private. They're marked 🔒 and left out of `graph --json` unless you pass `--include-private`.
 
@@ -63,20 +63,20 @@ Notes matched by the vault's `.gitignore` are private. They're marked 🔒 and l
 
 The settings register `cairn guard` as a hook. It runs before every file and shell tool call and blocks any that would read or change a gitignored (private) note, so `cairn` must be on your `PATH`.
 
-## The desk
+## Cairn Writer, the app
 
-A desk app for turning notes into writing. A desk is a `cairn-<name>.md` file next to your notes, holding a piece of writing that links to the notes it draws on. `cairn desks` lists them.
+An app for turning notes into writing. A draft is a `cairn-<name>.md` file next to your notes, holding a piece of writing that links to the notes it draws on. `cairn drafts` lists them.
 
 ```sh
-cd desk
+cd app
 pnpm install
 pnpm tauri dev      # run in development
-pnpm tauri build    # build Cairn Desk.app
+pnpm tauri build    # build Cairn Writer.app
 ```
 
-The desk is a Markdown editor with a side panel you switch between views from the activity bar on the left: **Desks** (⌃⌥1), **Outline** (⌃⌥2, drag headings to move sections), **Explore** (⌃⌥3, full-text search, links and backlinks), **Related** (⌃⌥4), **Ask Claude** (⌃⌥5, or ⌘⇧K to ask straight away), **Shelf** (⌃⌥6) and **Capture** (⌃⌥7, turn a URL or PDF into a note). ⌘P opens any note or desk; ⌘\\ hides the panel. The editor has live preview, six heading levels, tables, `[[` note links, ⌥↑/⌥↓ to move paragraphs and ⌥⇧↑/⌥⇧↓ to move sections, and ⌘. to fold sections (*Shortcuts* in the app lists them all). New notes and desks can be created from the sidebar. *Ask Claude* (⌘⇧K) sends the section you're writing and its related notes, never private ones, to Claude via the `claude` command and returns ideas, gaps, counter-arguments and things to research; edit `~/Library/Application Support/cairn/ask.md` to change what it asks for. Alongside, a panel suggests notes related to the section you're writing, using the local embeddings. Everything updates live as files change on disk.
+Cairn Writer is a Markdown editor with a side panel you switch between views from the activity bar on the left: **Drafts** (⌃⌥1), **Outline** (⌃⌥2, drag headings to move sections), **Explore** (⌃⌥3, full-text search, links and backlinks), **Related** (⌃⌥4), **Ask Claude** (⌃⌥5, or ⌘⇧K to ask straight away), **Shelf** (⌃⌥6) and **Capture** (⌃⌥7, turn a URL or PDF into a note). ⌘P opens any note or draft; ⌘\\ hides the panel. The editor has live preview, six heading levels, tables, `[[` note links, ⌥↑/⌥↓ to move paragraphs and ⌥⇧↑/⌥⇧↓ to move sections, and ⌘. to fold sections (*Shortcuts* in the app lists them all). New notes and drafts can be created from the sidebar. *Ask Claude* (⌘⇧K) sends the section you're writing and its related notes, never private ones, to Claude via the `claude` command and returns ideas, gaps, counter-arguments and things to research; edit `~/Library/Application Support/cairn/ask.md` to change what it asks for. Alongside, a panel suggests notes related to the section you're writing, using the local embeddings. Everything updates live as files change on disk.
 
-The app finds your notes folder from `$ZETTELKASTENDIR` when it's started from a terminal (`pnpm tauri dev`). Opened from Finder, it uses the folder saved in `~/Library/Application Support/cairn/desk.json`, and on first launch asks you to choose one. Click the folder name at the bottom of the sidebar to change it.
+The app finds your notes folder from `$ZETTELKASTENDIR` when it's started from a terminal (`pnpm tauri dev`). Opened from Finder, it uses the folder saved in `~/Library/Application Support/cairn/writer.json`, and on first launch asks you to choose one. Click the folder name at the bottom of the sidebar to change it.
 
 ## Development
 
@@ -92,5 +92,5 @@ Snapshots use [insta](https://insta.rs). After an intended output change, run `c
 - [x] Milestone 1: parser and `cairn` CLI
 - [x] Milestone 2: maintenance with Claude Code (`cairn new`, privacy hook, skills)
 - [x] Milestone 3: embeddings, `cairn similar` and `/connect`
-- [x] Milestone 4: the desk, read-only
-- [ ] Milestones 5–6: arranging the desk, generating prose, suggestions
+- [x] Milestones 4–6: the Cairn Writer app (editor, panels, suggestions, Ask Claude, Capture)
+- [ ] Generating prose for a section; export

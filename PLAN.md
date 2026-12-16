@@ -1,13 +1,13 @@
-# Plan: cairn-writer
+# Plan: Cairn Writer
 
-An editing desk for a maintained Zettelkasten, plus AI-assisted maintenance.
+A writing app for a maintained Zettelkasten, plus AI-assisted maintenance.
 
 ## 1. Principles
 
-- **The vault stays exactly as it is.** It is one flat folder of Markdown notes in Git (`~/Desktop/zettelkasten`), edited by hand (in the desk or any editor). Nothing in this project requires changing how notes are written.
-- **Build only what doesn't exist.** Git is the version control and the review step, and Claude Code does maintenance. The one app is the **desk**: an outline where notes are arranged under headings and turned into writing, with an editor for desks and notes.
-- **The desk never edits notes behind your back.** Notes change only when you edit them (in the desk or another editor) or accept a proposed Git diff. The desk's own actions (such as generating prose) write only to desk files (`cairn-*.md`).
-- **`.gitignore` marks a note as private.** Ignored notes stay on the machine. They appear locally in the CLI and on the desk, with a lock, but are never sent to a model (see §4).
+- **The vault stays exactly as it is.** It is one flat folder of Markdown notes in Git (`~/Desktop/zettelkasten`), edited by hand (in Cairn Writer or any editor). Nothing in this project requires changing how notes are written.
+- **Build only what doesn't exist.** Git is the version control and the review step, and Claude Code does maintenance. The one app is **Cairn Writer**: an editor for drafts and notes, with the Zettelkasten alongside, where notes are turned into writing.
+- **The app never edits notes behind your back.** Notes change only when you edit them (in the app or another editor) or accept a proposed Git diff. The app's own actions (such as generating prose) write only to draft files (`cairn-*.md`).
+- **`.gitignore` marks a note as private.** Ignored notes stay on the machine. They appear locally in the CLI and the app, with a lock, but are never sent to a model (see §4).
 - **No database.** Notes are re-parsed in memory on startup and on change. The only cached derived data is embeddings, stored in a file keyed by content hash.
 
 ## 2. The vault as it is today
@@ -55,12 +55,12 @@ Link extraction rules (`pulldown-cmark`, which skips code blocks):
 - Record a link to a missing file as **dangling**.
 - **Edge label:** use the link text, unless it's generic ("here", "this", "link", empty, or the target's id, filename or slug). In that case use `context`.
 - A link from a shared note to a private note becomes an edge, but the private note's text is never used in labels or prompts.
-- Files that don't match `YYYYMMDDHHMM-*.md` (e.g. `TODO.md`) are listed but are not part of the graph. Desks (`cairn-*.md`) and agent files (`AGENTS.md`, `CLAUDE.md`) are skipped entirely.
+- Files that don't match `YYYYMMDDHHMM-*.md` (e.g. `TODO.md`) are listed but are not part of the graph. Drafts (`cairn-*.md`) and agent files (`AGENTS.md`, `CLAUDE.md`) are skipped entirely.
 - A filename whose timestamp isn't a real date (e.g. month 13) stays in the graph and is reported by `cairn lint`.
 
 ## 4. Components
 
-### A. `cairn` CLI (Rust, in a `core` crate shared with the desk)
+### A. `cairn` CLI (Rust, in a `core` crate shared with the app)
 Gives facts about the vault to you and to Claude:
 
 ```
@@ -74,9 +74,9 @@ cairn mv <old> <new>        # rename and rewrite incoming links (rarely needed)
 cairn guard                 # Claude Code hook: blocks reads of gitignored files (see Privacy)
 ```
 
-Privacy (the rules are enforced in `core`, so the CLI and the desk behave the same):
+Privacy (the rules are enforced in `core`, so the CLI and the app behave the same):
 - `.gitignore` is read with the `ignore` crate, the same matcher ripgrep uses.
-- Anything that feeds a model leaves private notes out: `graph --json`, `similar` output, and desk generation prompts. A `--include-private` flag exists for local-only uses.
+- Anything that feeds a model leaves private notes out: `graph --json`, `similar` output, and the app's prompts to Claude. A `--include-private` flag exists for local-only uses.
 - Private notes are still embedded, because the embedding model runs locally.
 - **Claude Code is guarded live, with nothing to keep in sync.** The vault's `.claude/settings.json` registers `cairn guard` once as a `PreToolUse` hook on file tools and `Bash`. On every call, the hook checks the target path against the current `.gitignore` and blocks the call if the path matches. Editing `.gitignore` takes effect immediately. There are no generated rules that can go stale.
 - For `Bash`, the hook blocks commands that name a private file (`cat private.md`). It can't see which files broad commands like `grep -r` will open, so `AGENTS.md` tells agents to search with `rg`, which skips gitignored files.
@@ -96,15 +96,15 @@ An `AGENTS.md` in the vault (installed from `cairn-kit/`) describes the conventi
 
 All edits arrive as uncommitted changes. You review them with `git diff`, then commit or discard.
 
-### C. The desk (Tauri v2 + Rust + TypeScript + CodeMirror)
+### C. Cairn Writer, the app (Tauri v2 + Rust + TypeScript + CodeMirror)
 
-The desk is a writing app built around a Markdown editor, with your Zettelkasten alongside.
+Cairn Writer is a writing app built around a Markdown editor, with your Zettelkasten alongside.
 
-The editor is always in the middle; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P opens any note or desk by title.
+The editor is always in the middle; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P opens any note or draft by title.
 
 ```
 ┌──┬──────────────────┬──────────────────────────────────────┐
-│▤ │ OUTLINE          │ ← →  Desk · Attention essay          │
+│▤ │ OUTLINE          │ ← →  Draft · Attention essay          │
 │☰ │ Attention essay  │                                      │
 │⌕ │   The problem  ◀ │  ## The problem                      │
 │✦ │   Why it matters │  Writing about attention, and how    │
@@ -115,24 +115,24 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 
 | View | Shortcut | For |
 |---|---|---|
-| ▤ Desks | ⌃⌥1 | Desks, recently opened files, new desk or note, changing the vault folder |
+| ▤ Drafts | ⌃⌥1 | Drafts, recently opened files, new draft or note, changing the vault folder |
 | ☰ Outline | ⌃⌥2 | The document's headings as a tree: click to jump, drag onto a sibling to move the section, limit the depth shown |
-| ⌕ Explore | ⌃⌥3 | Full-text search inside notes (every word must match), and the current note's links and backlinks (or a desk's linked notes). Read a note in place with *More*, link it, or open it |
+| ⌕ Explore | ⌃⌥3 | Full-text search inside notes (every word must match), and the current note's links and backlinks (or a draft's linked notes). Read a note in place with *More*, link it, or open it |
 | ✦ Related | ⌃⌥4 | Notes related to the section being written, from local embeddings |
 | ? Ask | ⌃⌥5, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
 | ◫ Shelf | ⌃⌥6 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions. *Ask Claude* here asks about the shelved notes together: connections, similarities, tensions and things to research (instructions in `ask-shelf.md`) |
 | ⤓ Capture | ⌃⌥7 | Paste a URL or choose a file (PDF, Markdown, text, HTML, Word). Claude reads it, with only the one tool it needs, and drafts a note; review and edit the draft, tick related notes to link, then save. The note starts with the URL, or a link to the PDF copied into the vault beside it. A note already holding the URL can be filled in instead. Instructions in `capture.md` |
 
 **Files**
-- New notes and desks can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
-- A desk is one Markdown file, `cairn-<name>.md`, in the vault folder next to the notes, so links are ordinary `./id.md` links. Notes open in the same editor.
+- New notes and drafts can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
+- A draft is one Markdown file, `cairn-<name>.md`, in the vault folder next to the notes, so links are ordinary `./id.md` links. Notes open in the same editor.
 
 **Editor**
 - **Live preview:** Markdown syntax is hidden except on the line you're editing, so headings, emphasis and links read as formatted text.
 - **Formatting:** ⌘B, ⌘I, ⌘E, ⌘1–⌘6 for the six heading levels and ⌘0 for plain text; lists continue on Enter.
 - **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
 - **New notes from the text:** ⌘⇧N asks for a title, makes the note and links it at the cursor. With text selected, a short selection becomes the title, and a longer one moves into the new note and is replaced by the link.
-- **Shelving while reading:** ⌘⇧S (or *Shelve* in the header, or in an inline note box) shelves the open note, or in a desk the note linked at the cursor.
+- **Shelving while reading:** ⌘⇧S (or *Shelve* in the header, or in an inline note box) shelves the open note, or in a draft the note linked at the cursor.
 - **Bringing notes in:** *Link* on a note card links it at the cursor, or drag the card into the text to link it where you drop it (clicking the title opens the note). A ⌄ after each link to a note, or ⌘⇧E, shows the note's text in a box under the paragraph; *Copy in* pastes it below to rewrite.
 - **Links:** ⌘K or `[[` searches notes and inserts `[title](./id.md)`. Clicking a link opens it everywhere in the app: notes in the editor, web and email links in the system browser. In the editor, arrow into a link to edit it; ⌘-click always opens it.
 - **Moving:** ⌥↑/⌥↓ moves a paragraph or list item, or on a heading its whole section; ⌥⇧↑/⌥⇧↓ moves a section with its subsections, within its parent. A collapsed section stays collapsed as it moves.
@@ -151,7 +151,7 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 - What Claude is asked for is in `~/Library/Application Support/cairn/ask.md` (*Edit* opens it). By default it returns 4–6 points: ideas, gaps, counter-arguments and things to research, each citing the notes it draws on. Kinds are whatever the instructions name; the app only fixes the output format.
 - Each point can be saved as a new note (linked to its sources), have its sources linked at the cursor, or be dismissed. Nothing goes into the draft unless chosen.
 - Each ask shows as a collapsible lozenge (section, time, number of points) holding its points; the newest is open. Running asks carry on when you switch views (the ? icon shows a dot); older asks sit collapsed below, and *Go to section* jumps back to the heading. The last 50 are saved in `asks.json` in the app's data folder.
-- `ask_model` in `desk.json` picks the model (e.g. `"sonnet"`); otherwise it's Claude Code's default.
+- `ask_model` in `writer.json` picks the model (e.g. `"sonnet"`); otherwise it's Claude Code's default.
 
 **Later**
 - Generating prose for a section from the notes it links to.
@@ -167,25 +167,26 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 1. **`core` + `cairn` CLI.** Parser with the link rules above, tested against the real vault, plus `backlinks`, `orphans`, `lint` and `graph --json`. *Done when* `cairn lint` on the real vault produces a list you agree with.
 2. **Maintenance.** Vault `AGENTS.md`, the `cairn guard` hook, `cairn new` and the `/new-note`, `/tidy` and `/research` skills.
 3. **Embeddings.** `cairn similar` and the `/connect` skill. *Done when* a `/connect` pass over 20 orphan notes yields links you'd actually keep.
-4. **Desk, read-only.** Tauri shell, desk outline with cards and link arcs, live reload. (Superseded: the outline column and arcs were replaced by the editor below.)
-5. **Desk, writing.** The editor: live preview, formatting, `[[` links, moving blocks and sections, folding, safe autosave; desks as `cairn-*.md`; suggestions from local embeddings.
-6. **Desk, generation.** *Ask Claude* points for a section (done); prose generation for a section (later).
+4. **App, read-only.** Tauri shell, outline with cards and link arcs, live reload. (Superseded: the outline column and arcs were replaced by the editor below.)
+5. **App, writing.** The editor: live preview, formatting, `[[` links, moving blocks and sections, folding, safe autosave; drafts as `cairn-*.md`; suggestions from local embeddings.
+6. **App, generation.** *Ask Claude* points for a section (done); prose generation for a section (later).
 
 Milestones 1–3 are useful on their own, before any UI exists.
 
 ## 7. Output formats (later)
 
 Drafts will eventually be compiled into polished layouts, probably long-form documents and possibly presentations. The target layout isn't decided yet, so for now:
-- Desk files stay plain CommonMark: headings, paragraphs, images, links. They contain no syntax tied to a particular format.
-- A presentation is just another desk file built the same way (e.g. `cairn-attention-talk.md`), where sections become slides.
+- Draft files stay plain CommonMark: headings, paragraphs, images, links. They contain no syntax tied to a particular format.
+- A presentation is just another draft file built the same way (e.g. `cairn-attention-talk.md`), where sections become slides.
 - Likely tools when the time comes: Pandoc or Typst for long-form documents, and Marp or Slidev for presentations. All of them take Markdown, so nothing built now needs redoing.
 
 ## 8. Decisions
 
 - **Privacy:** respect `.gitignore` (§4A). One consequence is that private notes aren't version-controlled either. If a note should be in Git but kept away from models, add a separate `.cairnignore` later using the same syntax.
-- **Export:** postponed, with desk files kept compatible with any of these tools (§7).
-- **Desk storage:** one Markdown file per desk, which holds all the state (§4C).
-- **Desk location:** `cairn-<name>.md` next to the notes, not a `desks/` folder, so links in desks are the same `./id.md` links as in notes.
-- **Editing:** the desk is built around its own editor for desks and notes. The Neovim integration was removed.
-- **Desk layout:** an activity bar switching one side panel between Desks, Outline, Explore, Related and Ask, with quick open (⌘P) instead of a permanent notes list.
+- **Export:** postponed, with draft files kept compatible with any of these tools (§7).
+- **Draft storage:** one Markdown file per draft, which holds all the state (§4C).
+- **Draft location:** `cairn-<name>.md` next to the notes, not a `drafts/` folder, so links in drafts are the same `./id.md` links as in notes.
+- **Editing:** the app is built around its own editor for drafts and notes. The Neovim integration was removed.
+- **App layout:** an activity bar switching one side panel between Drafts, Outline, Explore, Related and Ask, with quick open (⌘P) instead of a permanent notes list.
 - **No cards:** the `<!-- note: … -->` card lines were removed. A section's source notes are simply the notes it links to.
+- **Names:** the app is Cairn Writer (it was Cairn Desk), and the `cairn-<name>.md` writing files are drafts (they were desks).

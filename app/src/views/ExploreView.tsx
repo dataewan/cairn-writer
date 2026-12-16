@@ -31,12 +31,12 @@ export default function ExploreView({ current, doc, notes, shelf, onOpen, onLink
     };
   }, [query]);
 
-  // A note's links and backlinks; for a desk, the notes it links to.
+  // A note's links and backlinks; for a draft, the notes it links to.
   useEffect(() => {
     if (current) ipc.noteLinks(current).then(setLinks, () => setLinks(null));
     else setLinks(null);
   }, [current, notes]);
-  const deskLinks = current ? [] : linkedIds(doc).map((id) => notes.get(id)).filter((n): n is ipc.NoteSummary => !!n);
+  const draftLinks = current ? [] : linkedIds(doc).map((id) => notes.get(id)).filter((n): n is ipc.NoteSummary => !!n);
 
   const card = (n: ipc.NoteSummary, text?: string) => <NoteCard key={n.id} note={n} text={text} shelf={shelf} onOpen={onOpen} onLink={onLink} />;
 
@@ -62,9 +62,9 @@ export default function ExploreView({ current, doc, notes, shelf, onOpen, onLink
           )}
           {!current && (
             <>
-              <h2>Notes this desk links to</h2>
-              {deskLinks.length === 0 && <p className="muted small">None</p>}
-              <ul className="cards">{deskLinks.map((n) => card(n))}</ul>
+              <h2>Notes this draft links to</h2>
+              {draftLinks.length === 0 && <p className="muted small">None</p>}
+              <ul className="cards">{draftLinks.map((n) => card(n))}</ul>
             </>
           )}
         </>

@@ -9,14 +9,14 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use cairn_core::Vault;
-use cairn_core::desk::Desk;
+use cairn_core::draft::Draft;
 use cairn_core::embed::{Cache, DEFAULT_MODEL, DEFAULT_OLLAMA, Embeddings, Ollama};
 use notify_debouncer_full::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{DebounceEventResult, Debouncer, RecommendedCache, new_debouncer};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Saved in `~/Library/Application Support/cairn/desk.json`.
+/// Saved in `~/Library/Application Support/cairn/writer.json`.
 #[derive(Default, Serialize, Deserialize)]
 struct Config {
     vault: Option<PathBuf>,
@@ -30,11 +30,16 @@ fn data_dir() -> PathBuf {
 
 impl Config {
     fn path() -> PathBuf {
-        data_dir().join("desk.json")
+        data_dir().join("writer.json")
     }
 
+    /// Falls back to `desk.json`, the name before the app was called Cairn Writer.
     fn load() -> Config {
-        std::fs::read_to_string(Config::path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        [Config::path(), data_dir().join("desk.json")]
+            .iter()
+            .find_map(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
     }
 
     fn save(&self) -> Result<(), String> {
@@ -114,13 +119,13 @@ fn list_notes(app: State<App>) -> Res<Vec<NoteSummary>> {
 }
 
 #[tauri::command]
-fn list_desks(app: State<App>) -> Res<Vec<String>> {
-    with_vault(&app, |v| Ok(Desk::list(v)))
+fn list_drafts(app: State<App>) -> Res<Vec<String>> {
+    with_vault(&app, |v| Ok(Draft::list(v)))
 }
 
 #[tauri::command]
-fn create_desk(app: State<App>, title: String) -> Res<String> {
-    with_vault(&app, |v| Desk::create(v, &title).map_err(err))
+fn create_draft(app: State<App>, title: String) -> Res<String> {
+    with_vault(&app, |v| Draft::create(v, &title).map_err(err))
 }
 
 /// Creates an empty note named with the current time, `YYYYMMDDHHMM-<slug>.md`, and returns
@@ -146,7 +151,7 @@ fn vault_file(app: &State<App>, path: &Path) -> Res<PathBuf> {
     let parent = path.parent().and_then(|p| p.canonicalize().ok());
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
     if parent.as_deref() != Some(root.as_path()) || !name.ends_with(".md") || name.starts_with('.') {
-        return Err(format!("{} isn't a note or desk in the vault", path.display()));
+        return Err(format!("{} isn't a note or draft in the vault", path.display()));
     }
     Ok(root.join(name))
 }
@@ -430,7 +435,7 @@ fn note_body(app: State<App>, id: String) -> Res<String> {
     })
 }
 
-/// Reloads the vault whenever a note or desk changes, then tells the UI.
+/// Reloads the vault whenever a note or draft changes, then tells the UI.
 fn watch(handle: &AppHandle, root: &Path) -> Res<Debouncer<RecommendedWatcher, RecommendedCache>> {
     let root = root.to_path_buf();
     let handle = handle.clone();
@@ -482,9 +487,9 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_desks, create_desk, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
         .run(tauri::generate_context!())
-        .expect("error while running Cairn Desk");
+        .expect("error while running Cairn Writer");
 }
 
 #[cfg(test)]

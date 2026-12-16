@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import type { NoteSummary } from "./ipc";
 
-export type Openable = { path: string; title: string; note?: NoteSummary; desk?: string };
+export type Openable = { path: string; title: string; note?: NoteSummary; draft?: string };
 
 const SHOWN = 30;
 
-/** ⌘P: type to find a note or desk by title, Enter to open. */
+/** ⌘P: type to find a note or draft by title, Enter to open. */
 export default function QuickOpen({ items, onOpen, onClose }: { items: Openable[]; onOpen: (item: Openable) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -25,7 +25,7 @@ export default function QuickOpen({ items, onOpen, onClose }: { items: Openable[
       <div className="quick-open" onMouseDown={(e) => e.stopPropagation()}>
         <input
           autoFocus
-          placeholder="Open a note or desk"
+          placeholder="Open a note or draft"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -47,7 +47,7 @@ export default function QuickOpen({ items, onOpen, onClose }: { items: Openable[
                 {m.title}
                 {m.note?.private && " 🔒"}
               </span>
-              <span className="date">{m.desk ? "desk" : m.note?.created}</span>
+              <span className="date">{m.draft ? "draft" : m.note?.created}</span>
             </li>
           ))}
           {matches.length === 0 && <li className="muted">No matches</li>}

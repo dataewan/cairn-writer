@@ -21,9 +21,9 @@ export type Suggestion = NoteSummary & { score: number };
 export const vaultInfo = () => invoke<VaultInfo | null>("vault_info");
 export const setVault = (path: string) => invoke<VaultInfo>("set_vault", { path });
 export const listNotes = () => invoke<NoteSummary[]>("list_notes");
-export const listDesks = () => invoke<string[]>("list_desks");
+export const listDrafts = () => invoke<string[]>("list_drafts");
 export const createNote = (title: string, body?: string) => invoke<NoteSummary>("create_note", { title, body });
-export const createDesk = (title: string) => invoke<string>("create_desk", { title });
+export const createDraft = (title: string) => invoke<string>("create_draft", { title });
 export const noteBody = (id: string) => invoke<string>("note_body", { id });
 export const readFile = (path: string) => invoke<string>("read_file", { path });
 /** Rejects with "conflict" if the file no longer holds `base`. */

@@ -124,6 +124,6 @@ fn similar_explains_missing_ollama() {
 }
 
 #[test]
-fn desks() {
-    assert_eq!(cairn("desks"), "systems\n");
+fn drafts() {
+    assert_eq!(cairn("drafts"), "systems\n");
 }

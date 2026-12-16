@@ -2,36 +2,36 @@ import { useState } from "react";
 import type { VaultInfo } from "../ipc";
 import NewItem from "./NewItem";
 
-export type Recent = { path: string; title: string; desk: boolean };
+export type Recent = { path: string; title: string; draft: boolean };
 
 type Props = {
   vault: VaultInfo;
-  desks: string[];
+  drafts: string[];
   current: string | null;
   recent: Recent[];
-  onOpenDesk: (name: string) => void;
+  onOpenDraft: (name: string) => void;
   onOpenPath: (path: string) => void;
-  onCreateDesk: (title: string) => Promise<void>;
+  onCreateDraft: (title: string) => Promise<void>;
   onCreateNote: (title: string) => Promise<void>;
   onChooseVault: () => void;
 };
 
-export default function DesksView({ vault, desks, current, recent, onOpenDesk, onOpenPath, onCreateDesk, onCreateNote, onChooseVault }: Props) {
-  const [creating, setCreating] = useState<"desk" | "note" | null>(null);
+export default function DraftsView({ vault, drafts, current, recent, onOpenDraft, onOpenPath, onCreateDraft, onCreateNote, onChooseVault }: Props) {
+  const [creating, setCreating] = useState<"draft" | "note" | null>(null);
   return (
-    <div className="view desks-view">
+    <div className="view drafts-view">
       <div className="section-head">
-        <h2>Desks</h2>
-        <button className="add" title="New desk" onClick={() => setCreating("desk")}>
+        <h2>Drafts</h2>
+        <button className="add" title="New draft" onClick={() => setCreating("draft")}>
           +
         </button>
       </div>
-      {creating === "desk" && <NewItem placeholder="Desk title, e.g. Attention essay" onCreate={onCreateDesk} onDone={() => setCreating(null)} />}
-      {desks.length === 0 && creating !== "desk" && <p className="muted small">None yet</p>}
+      {creating === "draft" && <NewItem placeholder="Draft title, e.g. Attention essay" onCreate={onCreateDraft} onDone={() => setCreating(null)} />}
+      {drafts.length === 0 && creating !== "draft" && <p className="muted small">None yet</p>}
       <ul className="list">
-        {desks.map((d) => (
+        {drafts.map((d) => (
           <li key={d}>
-            <button className={d === current ? "selected" : ""} onClick={() => onOpenDesk(d)}>
+            <button className={d === current ? "selected" : ""} onClick={() => onOpenDraft(d)}>
               {d}
             </button>
           </li>
@@ -51,7 +51,7 @@ export default function DesksView({ vault, desks, current, recent, onOpenDesk, o
           <li key={r.path}>
             <button onClick={() => onOpenPath(r.path)}>
               <span className="title">{r.title}</span>
-              {r.desk && <span className="tag">desk</span>}
+              {r.draft && <span className="tag">draft</span>}
             </button>
           </li>
         ))}

@@ -194,7 +194,7 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// Calls the real `claude` CLI on a web page: `cargo test -p cairn-desk -- --ignored`.
+    /// Calls the real `claude` CLI on a web page: `cargo test -p cairn-writer -- --ignored`.
     #[test]
     #[ignore]
     fn drafts_a_note_from_a_url_for_real() {
@@ -207,7 +207,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Calls the real `claude` CLI on a PDF: `CAIRN_TEST_PDF=… cargo test -p cairn-desk -- --ignored`.
+    /// Calls the real `claude` CLI on a PDF: `CAIRN_TEST_PDF=… cargo test -p cairn-writer -- --ignored`.
     #[test]
     #[ignore]
     fn drafts_a_note_from_a_pdf_for_real() {
