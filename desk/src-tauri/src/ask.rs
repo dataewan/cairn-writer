@@ -180,7 +180,7 @@ fn prompt(vault: &Vault, request: &Request) -> String {
 }
 
 /// Apps opened from Finder get a minimal PATH, so look in the usual places.
-fn find_claude() -> Option<PathBuf> {
+pub(crate) fn find_claude() -> Option<PathBuf> {
     let home = dirs::home_dir().unwrap_or_default();
     ["/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
         .into_iter()

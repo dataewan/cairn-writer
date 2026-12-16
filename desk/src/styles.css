@@ -249,3 +249,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* What a note looks like while it's dragged into the text */
 .drag-chip { position: fixed; top: -100px; left: -1000px; padding: 3px 10px; border-radius: 12px; background: var(--card); color: var(--accent); border: 1px solid var(--accent); font: 13px -apple-system, sans-serif; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Capture */
+.capture-form input[type="url"] { width: 100%; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; }
+.capture-title { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: 600 13px -apple-system, sans-serif; }
+.capture-body { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: 13px/1.5 -apple-system, sans-serif; resize: vertical; }
+.capture-links { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.capture-links label, .existing { display: flex; gap: 6px; align-items: baseline; }

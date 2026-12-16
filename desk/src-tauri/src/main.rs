@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ask;
+mod capture;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -247,7 +248,7 @@ async fn ask_claude(app: State<'_, App>, request: ask::Request) -> Res<Vec<ask::
 }
 
 /// App state the UI keeps as JSON in the data folder: the Ask Claude history and the shelf.
-const STORES: &[&str] = &["asks", "shelf"];
+const STORES: &[&str] = &["asks", "shelf", "captures"];
 
 fn store_path(name: &str) -> Res<PathBuf> {
     if !STORES.contains(&name) {
@@ -269,6 +270,77 @@ fn save_store(name: String, json: String) -> Res<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, json).map_err(err)?;
     std::fs::rename(tmp, path).map_err(err)
+}
+
+/// Asks Claude to draft a note from a URL or a file. Takes a while, so runs off the main thread.
+#[tauri::command]
+async fn capture_draft(app: State<'_, App>, source: String) -> Res<capture::Draft> {
+    let root = with_vault(&app, |v| Ok(v.root.clone()))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = Vault::load(&root).map_err(err)?;
+        capture::draft(&vault, &source, &data_dir(), Config::load().ask_model.as_deref())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Saves a captured note: fills in `existing` if given, otherwise makes a new note. A PDF is
+/// copied into the vault next to the note, and the note starts with a link to it.
+#[tauri::command]
+fn save_capture(app: State<App>, source: String, title: String, body: String, links: Vec<String>, existing: Option<String>) -> Res<NoteSummary> {
+    let root = with_vault(&app, |v| Ok(v.root.clone()))?;
+    let link_titles: Vec<(String, String)> = with_vault(&app, |v| {
+        Ok(links.iter().filter_map(|id| v.note_by_name(id).map(|n| (id.clone(), n.title.clone()))).collect())
+    })?;
+    let id = match existing {
+        Some(id) => {
+            let path = with_vault(&app, |v| v.note_by_name(&id).map(|n| n.path.clone()).ok_or_else(|| format!("no note {id}")))?;
+            let current = std::fs::read_to_string(&path).map_err(err)?;
+            let added = capture::note_text("", &body, &link_titles);
+            std::fs::write(&path, format!("{}\n\n{}", current.trim_end(), added.trim_start()))
+                .map_err(err)?;
+            id
+        }
+        None => {
+            let path = Vault::create_note(&root, &title, jiff::ZonedDateTime::now().datetime()).map_err(err)?;
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
+            let is_pdf = !capture::is_url(&source) && source.trim().to_lowercase().ends_with(".pdf");
+            let copied = if is_pdf {
+                let name = format!("{stem}.pdf");
+                std::fs::copy(source.trim(), root.join(&name)).map_err(|e| format!("Can't copy the PDF into the vault: {e}"))?;
+                Some(name)
+            } else {
+                None
+            };
+            let text = capture::note_text(&capture::source_line(&source, copied.as_deref()), &body, &link_titles);
+            std::fs::write(&path, text).map_err(err)?;
+            stem
+        }
+    };
+    let vault = Vault::load(&root).map_err(err)?;
+    let note = vault.note_by_name(&id).map(summary).ok_or("the note didn't load")?;
+    *app.vault.lock().unwrap() = Some(vault);
+    Ok(note)
+}
+
+/// Opens a file that sits in the vault folder (e.g. a captured PDF) in its usual app.
+#[tauri::command]
+fn open_vault_file(app: State<App>, name: String) -> Res<()> {
+    let root = with_vault(&app, |v| Ok(v.root.clone()))?;
+    let file = Path::new(&name).file_name().ok_or("not a file name")?;
+    let path = root.join(file);
+    if !path.is_file() {
+        return Err(format!("{} isn't in the vault", name));
+    }
+    std::process::Command::new("open").arg(path).status().map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn edit_capture_instructions() -> Res<()> {
+    let path = capture::instructions_path(&data_dir())?;
+    std::process::Command::new("open").arg("-t").arg(path).status().map_err(err)?;
+    Ok(())
 }
 
 /// Opens the Ask Claude instructions in a text editor.
@@ -410,7 +482,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_desks, create_desk, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, load_store, save_store, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_desks, create_desk, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Desk");
 }

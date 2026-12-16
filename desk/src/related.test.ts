@@ -20,5 +20,7 @@ describe("linked notes", () => {
     expect(classify("mailto:a@b.c")).toEqual({ kind: "external", url: "mailto:a@b.c" });
     expect(classify("javascript:alert(1)")).toBeNull();
     expect(classify("notes/other.txt")).toBeNull();
+    expect(classify("./202612151420-paper.pdf")).toEqual({ kind: "file", name: "202612151420-paper.pdf" });
+    expect(classify("../elsewhere/x.pdf")).toBeNull();
   });
 });

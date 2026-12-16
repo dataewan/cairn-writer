@@ -121,6 +121,7 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 | ✦ Related | ⌃⌥4 | Notes related to the section being written, from local embeddings |
 | ? Ask | ⌃⌥5, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
 | ◫ Shelf | ⌃⌥6 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions. *Ask Claude* here asks about the shelved notes together: connections, similarities, tensions and things to research (instructions in `ask-shelf.md`) |
+| ⤓ Capture | ⌃⌥7 | Paste a URL or choose a file (PDF, Markdown, text, HTML, Word). Claude reads it, with only the one tool it needs, and drafts a note; review and edit the draft, tick related notes to link, then save. The note starts with the URL, or a link to the PDF copied into the vault beside it. A note already holding the URL can be filled in instead. Instructions in `capture.md` |
 
 **Files**
 - New notes and desks can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.

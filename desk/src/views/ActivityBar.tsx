@@ -1,4 +1,4 @@
-export type View = "desks" | "outline" | "explore" | "related" | "ask" | "shelf";
+export type View = "desks" | "outline" | "explore" | "related" | "ask" | "shelf" | "capture";
 
 export const VIEWS: { id: View; icon: string; label: string; key: string }[] = [
   { id: "desks", icon: "▤", label: "Desks", key: "1" },
@@ -7,6 +7,7 @@ export const VIEWS: { id: View; icon: string; label: string; key: string }[] = [
   { id: "related", icon: "✦", label: "Related notes", key: "4" },
   { id: "ask", icon: "?", label: "Ask Claude", key: "5" },
   { id: "shelf", icon: "◫", label: "Shelf", key: "6" },
+  { id: "capture", icon: "⤓", label: "Capture", key: "7" },
 ];
 
 type Props = { active: View | null; busy?: View[]; onChoose: (view: View) => void; onQuickOpen: () => void };

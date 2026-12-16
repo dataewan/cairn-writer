@@ -6,6 +6,8 @@ import { useAsks, type AskJob } from "./asks";
 import { useShelf } from "./shelf";
 import ShelfView from "./views/ShelfView";
 import NewNote from "./NewNote";
+import { useCaptures } from "./captures";
+import CaptureView from "./views/CaptureView";
 import { formatNoteTime, noteTime } from "./dates";
 import QuickOpen, { type Openable } from "./QuickOpen";
 import Editor, { type EditorApi } from "./editor/Editor";
@@ -61,6 +63,7 @@ export default function App() {
   const editor = useRef<EditorApi | null>(null);
   const asks = useAsks();
   const shelf = useShelf();
+  const captures = useCaptures();
   const [askSelected, setAskSelected] = useState<string | null>(null);
   /** The selection when ⌘⇧N was pressed, while the new-note prompt is open. */
   const [newNote, setNewNote] = useState<string | null>(null);
@@ -300,7 +303,10 @@ export default function App() {
     <div className={view ? "app with-panel" : "app"} style={{ "--panel-width": `${panelWidth}px` } as React.CSSProperties}>
       <ActivityBar
         active={view}
-        busy={asks.jobs.some((j) => j.status === "running") ? ["ask"] : []}
+        busy={[
+          ...(asks.jobs.some((j) => j.status === "running") ? (["ask"] as View[]) : []),
+          ...(captures.captures.some((c) => c.status === "running" || c.status === "ready") ? (["capture"] as View[]) : []),
+        ]}
         onChoose={chooseView}
         onQuickOpen={() => setQuickOpen(true)}
       />
@@ -331,6 +337,7 @@ export default function App() {
           )}
           {view === "explore" && <ExploreView current={opened?.note} doc={context.doc} notes={notesById} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
           {view === "related" && <RelatedView related={related} section={context.section} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
+          {view === "capture" && <CaptureView captures={captures} notes={notesById} onOpen={openNote} />}
           {view === "shelf" && (
             <ShelfView
               shelf={shelf}
@@ -445,7 +452,7 @@ export default function App() {
 
 const SHORTCUTS: [string, string][] = [
   ["⌘P", "open a note or desk"],
-  ["⌃⌥1 … ⌃⌥6", "Desks, Outline, Explore, Related, Ask Claude, Shelf"],
+  ["⌃⌥1 … ⌃⌥7", "Desks, Outline, Explore, Related, Ask Claude, Shelf, Capture"],
   ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
   ["⌘\\", "show or hide the side panel"],
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
