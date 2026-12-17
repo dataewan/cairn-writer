@@ -257,3 +257,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .capture-links { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
 .capture-links label, .existing { display: flex; gap: 6px; align-items: baseline; }
 .filename-preview { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+/* Grammar (Harper) findings */
+.cm-host .cm-lintRange-warning { background-image: none; text-decoration: underline wavy color-mix(in srgb, #d08a1e 80%, transparent); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cm-host .cm-lintRange-info { background-image: none; text-decoration: underline dotted color-mix(in srgb, var(--accent) 70%, transparent); text-underline-offset: 3px; }
+.cm-tooltip.cm-tooltip-lint { background: var(--card); border: 1px solid var(--line); border-radius: 8px; font: 13px -apple-system, sans-serif; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+.cm-tooltip-lint .cm-diagnostic { padding: 6px 10px; border-left: 3px solid var(--line); }
+.cm-tooltip-lint .cm-diagnostic-warning { border-left-color: #d08a1e; }
+.cm-tooltip-lint .cm-diagnostic-info { border-left-color: var(--accent); }
+.cm-tooltip-lint .cm-diagnosticSource { color: var(--muted); font-size: 11px; opacity: 1; }
+.cm-tooltip-lint .cm-diagnosticAction { background: var(--accent-soft); color: var(--accent); border-radius: 5px; padding: 1px 7px; font: 12px -apple-system, sans-serif; margin: 4px 6px 0 0; }
+.cm-tooltip-lint .cm-diagnosticAction:hover { background: var(--accent); color: var(--bg); }

@@ -135,6 +135,7 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 **Editor**
 - **Live preview:** Markdown syntax is hidden except on the line you're editing, so headings, emphasis and links read as formatted text.
 - **Formatting:** ⌘B, ⌘I, ⌘E, ⌘1–⌘6 for the six heading levels and ⌘0 for plain text; lists continue on Enter.
+- **Spelling and grammar:** macOS's own spell check (red underlines, suggestions and *Learn Spelling* on right-click, your system dictionary), and grammar and style from [Harper](https://writewithharper.com), which runs on this machine in a background worker, set to British English, with its spelling rules off so nothing is underlined twice. Hover a finding for fixes or *Ignore*; the *Grammar* button switches Harper off.
 - **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
 - **New notes:** ⌘N asks for a title, shows the filename it will get (`YYYYMMDDHHMM-slug.md`, named the same way as `cairn new`), then makes the note and opens it.
 - **New notes from the text:** ⌘⇧N asks for a title, makes the note and links it at the cursor. With text selected, a short selection becomes the title, and a longer one moves into the new note and is replaced by the link.

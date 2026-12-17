@@ -431,6 +431,8 @@ dependencies = [
  "dirs",
  "jiff",
  "notify-debouncer-full",
+ "objc2",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tauri",

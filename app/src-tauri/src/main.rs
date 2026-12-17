@@ -466,7 +466,25 @@ fn watch(handle: &AppHandle, root: &Path) -> Res<Debouncer<RecommendedWatcher, R
     Ok(debouncer)
 }
 
+/// Turns on macOS's "Check Spelling While Typing" for the app's web view. It's a per-app setting
+/// that starts off unless the app sets it; registering it as a default means a choice made from
+/// the right-click menu (Spelling and Grammar) still wins.
+#[cfg(target_os = "macos")]
+fn spell_check_while_typing() {
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults};
+    let key = NSString::from_str("WebContinuousSpellCheckingEnabled");
+    let on = NSNumber::new_bool(true);
+    let value: &AnyObject = on.as_ref();
+    let defaults = NSDictionary::<NSString, AnyObject>::from_slices(&[&*key], &[value]);
+    // SAFETY: registerDefaults needs property-list values; a string key and a boolean NSNumber are.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
+}
+
 fn main() {
+    #[cfg(target_os = "macos")]
+    spell_check_while_typing();
+
     let config = Config::load();
     let root = std::env::var_os("ZETTELKASTENDIR").map(PathBuf::from).or(config.vault);
     let vault = root.as_deref().and_then(|r| Vault::load(r).ok());

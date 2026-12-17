@@ -24,6 +24,7 @@ const LAST_OPEN = "cairn.lastOpen";
 const LAST_VIEW = "cairn.view";
 const RECENT_SHOWN = 12;
 const PANEL_WIDTH = "cairn.panelWidth";
+const GRAMMAR = "cairn.grammar";
 
 function stored<T>(key: string, fallback: T): T {
   try {
@@ -69,6 +70,7 @@ export default function App() {
   const [diskVersion, setDiskVersion] = useState(0);
   const [context, setContext] = useState({ section: "", doc: "", line: 1 });
   const [help, setHelp] = useState(false);
+  const [grammarCheck, setGrammarCheck] = useState<boolean>(stored(GRAMMAR, true));
   const [askTrigger, setAskTrigger] = useState(0);
   const editor = useRef<EditorApi | null>(null);
   const asks = useAsks();
@@ -416,6 +418,18 @@ export default function App() {
                     {shelf.has(currentNote.id) ? "On the shelf" : "Shelve"}
                   </button>
                 )}
+                <button
+                  className={grammarCheck ? "toggle on" : "toggle"}
+                  title="Check grammar and style with Harper, on this machine (spelling is always checked)"
+                  onClick={() =>
+                    setGrammarCheck((g) => {
+                      store(GRAMMAR, !g);
+                      return !g;
+                    })
+                  }
+                >
+                  Grammar
+                </button>
                 <button className={help ? "toggle on" : "toggle"} title="Keyboard shortcuts" onClick={() => setHelp((h) => !h)}>
                   Shortcuts
                 </button>
@@ -437,6 +451,7 @@ export default function App() {
               notes={notesRef}
               diskVersion={diskVersion}
               goto={goto}
+              grammarCheck={grammarCheck}
               onFollow={(url) => followRef.current(url)}
               onShelve={(id) => {
                 shelf.add(id);

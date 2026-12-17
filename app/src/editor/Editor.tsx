@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { foldGutter, foldKeymap, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { EditorState, Prec } from "@codemirror/state";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import * as ipc from "../ipc";
@@ -11,6 +11,7 @@ import { moveSectionSteps, writingKeymap } from "./commands";
 import { linkCompletion, type NotesRef } from "./extensions";
 import { linkClicks, livePreview } from "./livePreview";
 import { tables } from "./tables";
+import { grammar } from "./grammar";
 import { noteLinkAtCursor, peeks, togglePeekAtCursor } from "./peek";
 import { ownSectionText } from "./structure";
 
@@ -55,6 +56,8 @@ type Props = {
   onJump: (from: number, to: number) => void;
   onBack: () => void;
   onForward: () => void;
+  /** Check grammar and style with Harper (spelling is always checked by macOS). */
+  grammarCheck: boolean;
   /** Put a note on the shelf. */
   onShelve: (id: string) => void;
   /** Follow a link's destination; returns false if it isn't one the app can open. */
@@ -64,7 +67,7 @@ type Props = {
   api: React.RefObject<EditorApi | null>;
 };
 
-export default function Editor({ path, notes, diskVersion, goto, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
+export default function Editor({ path, notes, diskVersion, goto, grammarCheck, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // What the file held when we last read or saved it; saving checks the disk still matches.
@@ -72,6 +75,10 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onShe
   const timer = useRef<number | undefined>(undefined);
   const [status, setStatus] = useState<Status>("saved");
   const [error, setError] = useState<string | null>(null);
+  // Grammar checking can be switched on and off without rebuilding the editor.
+  const grammarSlot = useRef(new Compartment());
+  const grammarOn = useRef(grammarCheck);
+  grammarOn.current = grammarCheck;
   const followRef = useRef(onFollow);
   followRef.current = onFollow;
   const shelveRef = useRef(onShelve);
@@ -170,6 +177,9 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onShe
               highlightSelectionMatches(),
               EditorView.lineWrapping,
               placeholder("Start writing. Type [[ to link a note."),
+              // macOS's own spell check: red underlines, suggestions on right-click, your dictionary.
+              EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "off", autocapitalize: "off" }),
+              grammarSlot.current.of(grammarOn.current ? grammar : []),
               linkCompletion(notes),
               EditorView.updateListener.of((u) => {
                 if (u.docChanged || u.selectionSet) reportContext(u.state);
@@ -228,6 +238,10 @@ export default function Editor({ path, notes, diskVersion, goto, onFollow, onShe
   useEffect(() => {
     if (goto) jumpTo(goto);
   }, [goto]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: grammarSlot.current.reconfigure(grammarCheck ? grammar : []) });
+  }, [grammarCheck]);
 
   api.current = {
     cursor: () => view.current?.state.selection.main.head ?? null,
