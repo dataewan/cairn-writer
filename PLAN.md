@@ -136,6 +136,7 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 - **Live preview:** Markdown syntax is hidden except on the line you're editing, so headings, emphasis and links read as formatted text.
 - **Formatting:** ⌘B, ⌘I, ⌘E, ⌘1–⌘6 for the six heading levels and ⌘0 for plain text; lists continue on Enter.
 - **Tables** show formatted unless the cursor is in them; then the raw Markdown shows in monospace so columns line up.
+- **New notes:** ⌘N asks for a title, shows the filename it will get (`YYYYMMDDHHMM-slug.md`, named the same way as `cairn new`), then makes the note and opens it.
 - **New notes from the text:** ⌘⇧N asks for a title, makes the note and links it at the cursor. With text selected, a short selection becomes the title, and a longer one moves into the new note and is replaced by the link.
 - **Shelving while reading:** ⌘⇧S (or *Shelve* in the header, or in an inline note box) shelves the open note, or in a draft the note linked at the cursor.
 - **Bringing notes in:** *Link* on a note card links it at the cursor, or drag the card into the text to link it where you drop it (clicking the title opens the note). A ⌄ after each link to a note, or ⌘⇧E, shows the note's text in a box under the paragraph; *Copy in* pastes it below to rewrite.

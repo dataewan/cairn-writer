@@ -83,7 +83,7 @@ Cairn Writer is a Markdown editor for **drafts** (`cairn-<name>.md` files next t
 | ◫ | **Shelf**: notes set aside while writing, and what connects them | ⌃⌥6 |
 | ⤓ | **Capture**: turn a URL or a PDF into a note | ⌃⌥7 |
 
-⌘P opens any note or draft, ⌘\\ hides the panel, and *Shortcuts* in the app lists the editor's keys: formatting, `[[` links, moving paragraphs and sections, folding, back and forward.
+⌘P opens any note or draft, ⌘N makes a new note, ⌘\\ hides the panel, and *Shortcuts* in the app lists the editor's keys: formatting, `[[` links, moving paragraphs and sections, folding, back and forward.
 
 **Claude.** Ask Claude and Capture use the `claude` command (Claude Code) with your own login. They send only what the panel says they will, never private notes. What Claude is asked for lives in editable files in `~/Library/Application Support/cairn/`: `ask.md`, `ask-shelf.md` and `capture.md`. Set `"ask_model"` in `writer.json` there to choose a model.
 

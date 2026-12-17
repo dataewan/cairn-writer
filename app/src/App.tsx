@@ -75,8 +75,8 @@ export default function App() {
   const shelf = useShelf();
   const captures = useCaptures();
   const [askSelected, setAskSelected] = useState<string | null>(null);
-  /** The selection when ⌘⇧N was pressed, while the new-note prompt is open. */
-  const [newNote, setNewNote] = useState<string | null>(null);
+  /** The new-note prompt: ⌘N makes and opens a note, ⌘⇧N links it at the cursor (with the selection). */
+  const [newNote, setNewNote] = useState<{ mode: "link" | "open"; selection: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState<number>(stored(PANEL_WIDTH, 300));
 
@@ -193,9 +193,11 @@ export default function App() {
         k.showView("ask");
         setAskTrigger(Date.now());
       } else if (e.shiftKey && e.key.toLowerCase() === "n") {
-        if (editor.current) setNewNote(editor.current.selection());
+        if (editor.current) setNewNote({ mode: "link", selection: editor.current.selection() });
       } else if (e.shiftKey && e.key.toLowerCase() === "s") {
         k.shelveHere();
+      } else if (!e.shiftKey && e.key.toLowerCase() === "n") {
+        setNewNote({ mode: "open", selection: "" });
       } else if (!e.shiftKey && e.key.toLowerCase() === "p") {
         setQuickOpen(true);
       } else if (e.key === "\\") {
@@ -454,7 +456,9 @@ export default function App() {
         )}
       </main>
       {toast && <div className="toast">{toast}</div>}
-      {newNote !== null && <NewNote selection={newNote} onCreate={createLinkedNote} onClose={() => setNewNote(null)} />}
+      {newNote !== null && (
+        <NewNote mode={newNote.mode} selection={newNote.selection} onCreate={newNote.mode === "link" ? createLinkedNote : createNote} onClose={() => setNewNote(null)} />
+      )}
       {quickOpen && <QuickOpen items={openables} onOpen={(item) => (item.note ? openNote(item.note) : show({ path: item.path }))} onClose={() => setQuickOpen(false)} />}
     </div>
   );
@@ -477,6 +481,7 @@ const SHORTCUTS: [string, string][] = [
   ["⌘⇧.", "collapse everything to headings, or expand all"],
   ["⌘[  ⌘]", "back and forward to where you were"],
   ["⌘⇧K", "Ask Claude about this section"],
+  ["⌘N", "new note, named YYYYMMDDHHMM-title.md, and open it"],
   ["⌘⇧N", "new note, linked at the cursor (selected text moves into it)"],
   ["⌘⇧S", "shelve the open note, or the note linked at the cursor"],
   ["drag the panel's edge", "resize it"],

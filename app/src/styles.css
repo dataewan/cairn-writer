@@ -256,3 +256,4 @@ body.resizing { cursor: col-resize; user-select: none; }
 .capture-body { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: 13px/1.5 -apple-system, sans-serif; resize: vertical; }
 .capture-links { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
 .capture-links label, .existing { display: flex; gap: 6px; align-items: baseline; }
+.filename-preview { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
