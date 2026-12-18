@@ -104,5 +104,4 @@ Snapshots use [insta](https://insta.rs). After an intended output change, run `c
 - [x] `cairn` command line: parser, lint, graph, similar notes
 - [x] Claude Code kit: conventions, privacy hook, skills
 - [x] Cairn Writer: editor, panels, related notes, Ask Claude, Shelf, Capture
-- [ ] Generating prose for a section
 - [ ] Export to a finished document or slides

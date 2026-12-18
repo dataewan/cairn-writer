@@ -160,9 +160,6 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 - Each ask shows as a collapsible lozenge (section, time, number of points) holding its points; the newest is open. Running asks carry on when you switch views (the ? icon shows a dot); older asks sit collapsed below, and *Go to section* jumps back to the heading. The last 50 are saved in `asks.json` in the app's data folder.
 - `ask_model` in `writer.json` picks the model (e.g. `"sonnet"`); otherwise it's Claude Code's default.
 
-**Later**
-- Generating prose for a section from the notes it links to.
-
 ## 5. Not in scope
 
 - A SQLite/FTS index (in-memory parsing plus ripgrep is enough at this size).
@@ -176,9 +173,9 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 3. **Embeddings.** `cairn similar` and the `/connect` skill. *Done when* a `/connect` pass over 20 orphan notes yields links you'd actually keep.
 4. **App, read-only.** Tauri shell, outline with cards and link arcs, live reload. Superseded by 5.
 5. **App, writing.** The editor, the side panels, drafts as `cairn-*.md`, related notes from local embeddings.
-6. **App, Claude.** Ask Claude for a section and for the Shelf, and Capture. Prose generation for a section is still to do.
+6. **App, Claude.** Ask Claude for a section and for the Shelf, and Capture.
 
-All done except prose generation and export (§7). Milestones 1–3 are useful on their own, without the app.
+All done except export (§7). Milestones 1–3 are useful on their own, without the app.
 
 ## 7. Output formats (later)
 
