@@ -39,7 +39,7 @@ type Props = {
   /** The file being edited and its title, recorded with each ask. */
   path: string | null;
   docTitle: string;
-  /** The related notes the Related view is showing, sent along as context. */
+  /** Notes related to the section, from the local embeddings, sent along as context. */
   related: string[];
   notes: Map<string, ipc.NoteSummary>;
   editor: React.RefObject<EditorApi | null>;

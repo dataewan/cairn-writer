@@ -19,9 +19,7 @@ import MapView from "./map/MapView";
 import type { Centre } from "./map/trail";
 import ActivityBar, { MAP_KEY, VIEWS, type View } from "./views/ActivityBar";
 import DraftsView, { type Recent } from "./views/DraftsView";
-import ExploreView from "./views/ExploreView";
 import OutlineView from "./views/OutlineView";
-import RelatedView from "./views/RelatedView";
 
 const LAST_OPEN = "cairn.lastOpen";
 const LAST_VIEW = "cairn.view";
@@ -382,8 +380,6 @@ export default function App() {
           {view === "outline" && (
             <OutlineView doc={context.doc} line={context.line} onGoto={(line) => editor.current?.gotoLine(line)} onMove={(line, steps) => editor.current?.moveSection(line, steps)} />
           )}
-          {view === "explore" && <ExploreView current={opened?.note} doc={context.doc} notes={notesById} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
-          {view === "related" && <RelatedView related={related} section={context.section} shelf={shelf} onOpen={openNote} onLink={linkNote} />}
           {view === "capture" && <CaptureView captures={captures} notes={notesById} onOpen={openNote} />}
           {view === "shelf" && (
             <ShelfView
@@ -535,7 +531,7 @@ const SHORTCUTS: [string, string][] = [
   [`⌃⌥${MAP_KEY}`, "Map: the open note's links and similar notes (Esc to come back)"],
   ["on the Map: ← → ↑ ↓", "round a ring; out and in between rings"],
   ["on the Map: Enter  S  L", "centre on the note (open it if it's the centre); shelve it; link it"],
-  ["⌃⌥1 … ⌃⌥7", "Drafts, Outline, Explore, Related, Ask Claude, Shelf, Capture"],
+  ["⌃⌥1 … ⌃⌥6", "Drafts, Outline, Map, Ask Claude, Shelf, Capture"],
   ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
   ["⌘\\", "show or hide the side panel"],
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],

@@ -77,11 +77,10 @@ Cairn Writer is a Markdown editor for **drafts** (`cairn-<name>.md` files next t
 |---|---|---|
 | ▤ | **Drafts**: your drafts, recent files, new draft or note | ⌃⌥1 |
 | ☰ | **Outline**: the document's headings; click to jump, drag to move sections | ⌃⌥2 |
-| ⌕ | **Explore**: full-text search, links and backlinks | ⌃⌥3 |
-| ✦ | **Related**: notes related to the section you're writing | ⌃⌥4 |
-| ? | **Ask Claude**: ideas, gaps, counter-arguments and research for the section | ⌃⌥5, ⌘⇧K |
-| ◫ | **Shelf**: notes set aside while writing, and what connects them | ⌃⌥6 |
-| ⤓ | **Capture**: turn a URL or a PDF into a note | ⌃⌥7 |
+| ◎ | **Map**: swaps the editor for the open note's links and similar notes, in rings; preview, link, shelve and wander from note to note | ⌃⌥3 |
+| ? | **Ask Claude**: ideas, gaps, counter-arguments and research for the section | ⌃⌥4, ⌘⇧K |
+| ◫ | **Shelf**: notes set aside while writing, and what connects them | ⌃⌥5 |
+| ⤓ | **Capture**: turn a URL or a PDF into a note | ⌃⌥6 |
 
 ⌘P finds any note or draft by title or text, ⌘N makes a new note, ⌘\\ hides the panel, and *Shortcuts* in the app lists the editor's keys: formatting, `[[` links, moving paragraphs and sections, folding, back and forward. Spelling is checked by macOS, and grammar and style by [Harper](https://writewithharper.com), on your machine; the *Grammar* button turns it off.
 

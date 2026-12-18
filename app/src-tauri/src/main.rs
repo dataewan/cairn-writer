@@ -456,34 +456,6 @@ fn snippet(body: &str, word: &str) -> String {
     format!("{}{}{}", if start > 0 { "…" } else { "" }, text, if flat.len() - start > text.len() { "…" } else { "" })
 }
 
-#[derive(Serialize)]
-struct NoteLinks {
-    links: Vec<NoteSummary>,
-    backlinks: Vec<NoteSummary>,
-}
-
-/// The notes a note links to, and the notes that link to it.
-#[tauri::command]
-fn note_links(app: State<App>, id: String) -> Res<NoteLinks> {
-    with_vault(&app, |v| {
-        let note = v.note_by_name(&id).ok_or_else(|| format!("no note {id}"))?;
-        let mut links: Vec<NoteSummary> = Vec::new();
-        for link in &note.links {
-            if let cairn_core::LinkTarget::Note(to) = &link.target
-                && *to != note.id && !links.iter().any(|l| l.id == to.as_str()) {
-                    links.extend(v.note(to).map(summary));
-                }
-        }
-        let mut backlinks: Vec<NoteSummary> = Vec::new();
-        for (from, _) in v.backlinks(&note.id) {
-            if !backlinks.iter().any(|b| b.id == from.id.as_str()) {
-                backlinks.push(summary(from));
-            }
-        }
-        Ok(NoteLinks { links, backlinks })
-    })
-}
-
 #[tauri::command]
 fn note_body(app: State<App>, id: String) -> Res<String> {
     with_vault(&app, |v| {
@@ -562,7 +534,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, search, note_links, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, search, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Writer");
 }

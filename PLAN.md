@@ -103,17 +103,17 @@ All edits arrive as uncommitted changes. You review them with `git diff`, then c
 
 Cairn Writer is a writing app built around a Markdown editor, with your Zettelkasten alongside.
 
-The editor is always in the middle; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P finds any note or draft by its title, or a note by its text.
+The editor is in the middle, except while the Map (⌃⌥3) takes its place; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P finds any note or draft by its title, or a note by its text.
 
 ```
 ┌──┬──────────────────┬──────────────────────────────────────┐
 │▤ │ OUTLINE          │ ← →  Draft · Attention essay          │
 │☰ │ Attention essay  │                                      │
-│⌕ │   The problem  ◀ │  ## The problem                      │
-│✦ │   Why it matters │  Writing about attention, and how    │
-│? │   What to do     │  [context switching] costs…          │
-│◫ │                  │                                      │
+│◎ │   The problem  ◀ │  ## The problem                      │
+│? │   Why it matters │  Writing about attention, and how    │
+│◫ │   What to do     │  [context switching] costs…          │
 │⤓ │                  │                                      │
+│  │                  │                                      │
 │⌘P│                  │                                      │
 └──┴──────────────────┴──────────────────────────────────────┘
 ```
@@ -122,11 +122,10 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 |---|---|---|
 | ▤ Drafts | ⌃⌥1 | Drafts, recently opened files, new draft or note, changing the vault folder |
 | ☰ Outline | ⌃⌥2 | The document's headings as a tree: click to jump, drag onto a sibling to move the section, limit the depth shown |
-| ⌕ Explore | ⌃⌥3 | Full-text search inside notes (every word must match), and the current note's links and backlinks (or a draft's linked notes). Read a note in place with *More*, link it, or open it |
-| ✦ Related | ⌃⌥4 | Notes related to the section being written, from local embeddings |
-| ? Ask | ⌃⌥5, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
-| ◫ Shelf | ⌃⌥6 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions. *Ask Claude* here asks about the shelved notes together: connections, similarities, tensions and things to research (instructions in `ask-shelf.md`) |
-| ⤓ Capture | ⌃⌥7 | Paste a URL or choose a file (PDF, Markdown, text, HTML, Word). Claude reads it, with only the one tool it needs, and drafts a note; review and edit the draft, tick related notes to link, then save. The note starts with the URL, or a link to the PDF copied into the vault beside it. A note already holding the URL can be filled in instead. Instructions in `capture.md` |
+| ◎ Map | ⌃⌥3 | Not a panel: swaps the editor for a map of the open note's links and similar notes (§9) |
+| ? Ask | ⌃⌥4, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
+| ◫ Shelf | ⌃⌥5 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions. *Ask Claude* here asks about the shelved notes together: connections, similarities, tensions and things to research (instructions in `ask-shelf.md`) |
+| ⤓ Capture | ⌃⌥6 | Paste a URL or choose a file (PDF, Markdown, text, HTML, Word). Claude reads it, with only the one tool it needs, and drafts a note; review and edit the draft, tick related notes to link, then save. The note starts with the URL, or a link to the PDF copied into the vault beside it. A note already holding the URL can be filled in instead. Instructions in `capture.md` |
 
 **Files**
 - New notes and drafts can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
@@ -147,14 +146,13 @@ The editor is always in the middle; drag the panel's edge to resize it. A narrow
 - **Navigation:** ⌘[ and ⌘] (or the ← → buttons, or the mouse's back and forward buttons) go back and forward through where you've been: files you've opened and big jumps (10+ lines) within a file.
 - **Saving:** automatic, about half a second after typing stops. A save only happens if the file still holds what the editor last read. Otherwise the editor offers *Use the disk version* or *Keep mine*, so edits from other editors or agents are never lost.
 
-**Related**
-- The Related view shows notes related to the section the cursor is in (the whole document if the section is very short). It uses the local embeddings from `cairn similar`, so nothing leaves the machine.
+**Related notes**
+- Notes related to the section the cursor is in (the whole document if the section is very short) come from the local embeddings used by `cairn similar`, so nothing leaves the machine. They feed the Map's outer ring and Ask Claude.
 - Notes the document already links to are left out.
-- Each suggestion can be inserted as a link at the cursor, or expanded to the full note.
 - The index builds in the background when the app starts and updates as notes change.
 
 **Ask Claude**
-- *Ask Claude* (or ⌘⇧K) sends the current section, the document's outline and the related notes shown in the panel to Claude, through the `claude` CLI with no tools, using the person's own login. Private notes are never sent, and the button says how much will be sent.
+- *Ask Claude* (or ⌘⇧K) sends the current section, the document's outline and the notes related to the section to Claude, through the `claude` CLI with no tools, using the person's own login. Private notes are never sent, and the button says how much will be sent.
 - What Claude is asked for is in `~/Library/Application Support/cairn/ask.md` (*Edit* opens it). By default it returns 4–6 points: ideas, gaps, counter-arguments and things to research, each citing the notes it draws on. Kinds are whatever the instructions name; the app only fixes the output format.
 - Each point can be saved as a new note (linked to its sources), have its sources linked at the cursor, or be dismissed. Nothing goes into the draft unless chosen.
 - Each ask shows as a collapsible lozenge (section, time, number of points) holding its points; the newest is open. Running asks carry on when you switch views (the ? icon shows a dot); older asks sit collapsed below, and *Go to section* jumps back to the heading. The last 50 are saved in `asks.json` in the app's data folder.
@@ -191,13 +189,13 @@ Drafts will eventually be compiled into polished layouts, probably long-form doc
 - **Draft storage:** one Markdown file per draft, which holds all the state (§4C).
 - **Draft location:** `cairn-<name>.md` next to the notes, not a `drafts/` folder, so links in drafts are the same `./id.md` links as in notes.
 - **Editing:** the app is built around its own editor for drafts and notes. The Neovim integration was removed.
-- **App layout:** an activity bar switching one side panel between Drafts, Outline, Explore, Related, Ask, Shelf and Capture, with quick open (⌘P) instead of a permanent notes list.
+- **App layout:** an activity bar switching one side panel between Drafts, Outline, Ask, Shelf and Capture, with quick open (⌘P, titles and full text) instead of a permanent notes list, and the Map in place of the editor for exploring links and similar notes. The Map replaced the Explore and Related views.
 - **No cards:** the `<!-- note: … -->` card lines were removed. A section's source notes are simply the notes it links to.
 - **Names:** the app is Cairn Writer (it was Cairn Desk), and the `cairn-<name>.md` writing files are drafts (they were desks).
 
 ## 9. Experiment: the Map
 
-Links (Explore) and similarity (Related) are two kinds of edge between the same notes, so show them together as a picture instead of two lists. This is an experiment on the `plan-note-map` branch; if it doesn't work out, the branch goes.
+Links (the old Explore view) and similarity (the old Related view) are two kinds of edge between the same notes, so the Map shows them together as a picture instead of two lists. Built on the `plan-note-map` branch.
 
 What it is for: **a)** making new connections, **b)** finding interesting notes through links, similarity or chance, and **c)** reading and editing a note.
 
@@ -205,7 +203,7 @@ What it is for: **a)** making new connections, **b)** finding interesting notes 
 
 The Map takes over the editor area for a while, because a picture needs room. This breaks the rule that the middle is always the editor, on purpose, to see how it feels.
 
-- ⌃⌥3 (where Explore was), or its activity-bar icon, switches to the Map. ⌃⌥3 or Esc goes back to the editor exactly as you left it.
+- ⌃⌥3, or ◎ in the activity bar, switches to the Map, and hides the side panel. ⌃⌥3 or Esc goes back to the editor exactly as you left it, panel and all; any view's icon goes back with that view.
 - **Opening** a note from the Map leaves the Map and opens the note in the editor.
 
 ### What it shows: rings
@@ -224,7 +222,7 @@ The Map takes over the editor area for a while, because a picture needs room. Th
               └──────────────────────────────┴──────────────────┘
 ```
 
-- **Centre:** the open note. For a draft, the draft itself, with the outer ring related to the section the cursor was in (as Related does now).
+- **Centre:** the open note. For a draft, the draft itself, with the outer ring related to the section the cursor was in.
 - **Inner ring:** notes linked to or from the centre, drawn as solid lines with arrows showing direction (both ways shows both arrows). Hovering a line shows its label: the link text, or the sentence around it.
 - **Outer ring:** similar notes that aren't linked yet, drawn as faint dashed lines from the centre. Closer means more similar. Each sits near the inner-ring note it is most similar to, so position means something.
 - Up to about 12 notes per ring; more than that shows "+n more".
@@ -252,7 +250,7 @@ Keys: ← → go round a ring, ↑ steps out (centre → inner → the nearest s
 - A `neighbourhood` command in the app's Rust side. It takes a note id, or a draft's text plus the ids it links to, and returns the centre, its links (direction and label), and similar unlinked notes with scores. For placement, it also returns which inner-ring note each outer one is closest to. It builds on `note_links`, and on `similar_to` and `similar_to_text` in `core`. It needs tests.
 - The layout is a pure TypeScript function (neighbourhood → positions), unit-tested, and drawn as SVG in React. No graph library.
 
-### Steps (each one tried before the next)
+### Steps (each one tried before the next; all done)
 
 1. ⌘P searches full text.
 2. The `neighbourhood` command and the layout function, with tests.

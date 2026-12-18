@@ -58,6 +58,5 @@ export type Neighbourhood = { linked: LinkedNote[]; more_linked: number; similar
 /** The notes around a note, or around a draft's text and the notes it links to. */
 export const neighbourhood = (centre: { id: string } | { text: string; links: string[] }, maxLinked: number, maxSimilar: number) =>
   invoke<Neighbourhood>("neighbourhood", { id: null, text: null, links: [], ...centre, maxLinked, maxSimilar });
-export const noteLinks = (id: string) => invoke<{ links: NoteSummary[]; backlinks: NoteSummary[] }>("note_links", { id });
 
 export const onVaultChanged = (f: () => void): Promise<UnlistenFn> => listen("vault-changed", f);

@@ -34,7 +34,7 @@ export default function ShelfView({ shelf, notes, asks, editor, path, docTitle, 
   return (
     <div className="view shelf-view">
       {shelved.length === 0 ? (
-        <p className="muted small">Empty. Shelve notes from Explore, Related or Ask.</p>
+        <p className="muted small">Empty. Shelve notes from the Map (S), Ask, or ⌘⇧S in the editor.</p>
       ) : (
         <>
           <ul className="cards">
