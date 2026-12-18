@@ -6,6 +6,7 @@ mod graph;
 mod links;
 mod lint;
 pub mod neighbourhood;
+pub mod topics;
 mod note;
 mod privacy;
 

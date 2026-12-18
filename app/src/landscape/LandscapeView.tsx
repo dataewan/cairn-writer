@@ -4,7 +4,13 @@ import type { Shelf } from "../shelf";
 import Resizer from "../Resizer";
 import Shortcuts from "../Shortcuts";
 import { Preview } from "../map/MapView";
-import { CACHE, cacheLayout, cachedLayout, project, type Point } from "./project";
+import { CACHE, cacheLayout, cachedLayout, project, type Laid, type Point } from "./project";
+import { findTopics } from "./topics";
+
+/** Topics with a colour of their own: the biggest, as many as there are distinct colours. */
+const COLOURS = 8;
+/** Words in a topic's name. */
+const NAME_WORDS = 3;
 
 const PREVIEW_WIDTH = "cairn.landscapePreviewWidth";
 const DEFAULT_PREVIEW = 340;
@@ -48,10 +54,10 @@ type Props = {
 };
 
 type State =
-  | { kind: "loading"; progress: number }
+  | { kind: "loading"; stage: string; progress: number }
   | { kind: "indexing" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; notes: ipc.LandscapeNote[]; points: Point[] };
+  | { kind: "ready"; notes: ipc.LandscapeNote[]; laid: Laid; names: string[][] };
 
 /** Where the view is: zoom `k`, and the shift `x`, `y` in pixels. */
 type View = { k: number; x: number; y: number };
@@ -62,7 +68,8 @@ const WHOLE: View = { k: 1, x: 0, y: 0 };
  * Hover a dot for its title, click it to read it alongside; scroll to zoom, drag to move.
  */
 export default function LandscapeView({ here, hereName, linkedFromHere, shelf, onOpen, onMap, onLink, onClose, onSay }: Props) {
-  const [state, setState] = useState<State>({ kind: "loading", progress: 0 });
+  const [state, setState] = useState<State>({ kind: "loading", stage: "Laying out the notes", progress: 0 });
+  const [lit, setLit] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string | null>(here);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -74,21 +81,22 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
 
   useEffect(() => {
     let cancelled = false;
-    setState({ kind: "loading", progress: 0 });
+    setState({ kind: "loading", stage: "Laying out the notes", progress: 0 });
     ipc.landscape().then(
       async (data) => {
         if (cancelled) return;
         if (data.indexing) return setState({ kind: "indexing" });
         const ids = data.notes.map((n) => n.id);
-        let points = cachedLayout(ids);
-        if (!points) {
-          points = await project(
-            data.notes.map((n) => n.vector),
-            (progress) => !cancelled && setState({ kind: "loading", progress }),
-          );
-          cacheLayout(ids, points);
+        const vectors = data.notes.map((n) => n.vector);
+        let laid = cachedLayout(ids);
+        if (!laid) {
+          const points = await project(vectors, (progress) => !cancelled && setState({ kind: "loading", stage: "Laying out the notes", progress }));
+          const topics = await findTopics(vectors, undefined, (progress) => !cancelled && setState({ kind: "loading", stage: "Finding topics", progress }));
+          laid = { points, ...topics };
+          cacheLayout(ids, laid);
         }
-        if (!cancelled) setState({ kind: "ready", notes: data.notes, points });
+        const names = await ipc.topicWords(laid.topics.map((t) => t.members.map((i) => ids[i])), NAME_WORDS + 1).catch(() => laid!.topics.map(() => []));
+        if (!cancelled) setState({ kind: "ready", notes: data.notes, laid, names });
       },
       (e) => !cancelled && setState({ kind: "error", message: String(e) }),
     );
@@ -186,7 +194,21 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
   };
 
   const hoveredNote = hovered ? byId.get(hovered) : undefined;
-  const label = hoveredNote && state.kind === "ready" ? { note: hoveredNote, at: screen(state.points[state.notes.indexOf(hoveredNote)]) } : null;
+  const label = hoveredNote && state.kind === "ready" ? { note: hoveredNote, at: screen(state.laid.points[state.notes.indexOf(hoveredNote)]) } : null;
+
+  /** A topic's name, and where it goes: in the middle of its notes (the median, so strays don't pull it off). */
+  const topicLabels =
+    state.kind === "ready"
+      ? state.laid.topics.map((t, i) => {
+          const xs = t.members.map((m) => state.laid.points[m].x).sort((a, b) => a - b);
+          const ys = t.members.map((m) => state.laid.points[m].y).sort((a, b) => a - b);
+          const mid = (v: number[]) => v[Math.floor(v.length / 2)];
+          const words = state.names[i] ?? [];
+          return { i, at: screen({ x: mid(xs), y: mid(ys) }), name: words.slice(0, NAME_WORDS).join(" · ") || `topic ${i + 1}`, more: words.slice(NAME_WORDS), size: t.members.length, central: state.notes[t.central] };
+        })
+      : [];
+  // Big topics are always named; smaller ones as you zoom in.
+  const shown = topicLabels.filter((l) => l.size * view.k >= 14);
 
   return (
     <div className="map landscape">
@@ -213,7 +235,11 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
       {help && <Shortcuts where="landscape" onClose={() => setHelp(false)} />}
       <div className="map-body" style={{ "--preview-width": `${previewWidth}px` } as React.CSSProperties}>
         <div className="map-canvas landscape-canvas" ref={canvas} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseUp} onWheel={onWheel}>
-          {state.kind === "loading" && <p className="muted small map-empty">Laying out the notes… {Math.round(state.progress * 100)}%</p>}
+          {state.kind === "loading" && (
+            <p className="muted small map-empty">
+              {state.stage}… {Math.round(state.progress * 100)}%
+            </p>
+          )}
           {state.kind === "indexing" && (
             <p className="muted small map-empty">
               The notes are still being indexed. <button onClick={() => setAttempt((a) => a + 1)}>Try again</button>
@@ -221,11 +247,14 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
           )}
           {state.kind === "error" && <p className="error small map-empty">{state.message}</p>}
           {state.kind === "ready" && (
-            <svg width={size.w} height={size.h} onClick={() => !dragged.current && setSelected(null)}>
+            <svg width={size.w} height={size.h} className={lit !== null ? "lit" : ""} onClick={() => !dragged.current && setSelected(null)}>
               {state.notes.map((n, i) => {
-                const { x, y } = screen(state.points[i]);
+                const { x, y } = screen(state.laid.points[i]);
                 if (x < -10 || y < -10 || x > size.w + 10 || y > size.h + 10) return null;
-                const cls = ["dot", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", shelf.has(n.id) ? "shelved" : ""].join(" ");
+                const topic = state.laid.of[i];
+                // The biggest topics have colours of their own; the rest share a neutral ink, and loners are hollow.
+                const colour = topic < 0 ? "loner" : topic < COLOURS ? `t${topic + 1}` : "other";
+                const cls = ["dot", colour, topic === lit ? "in-lit" : "", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", shelf.has(n.id) ? "shelved" : ""].join(" ");
                 return (
                   <g
                     key={n.id}
@@ -244,6 +273,15 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
                   </g>
                 );
               })}
+              {shown.map((l) => (
+                <g key={`t${l.i}`} className={`topic-label ${l.i < COLOURS ? `t${l.i + 1}` : "other"}`} onMouseEnter={() => setLit(l.i)} onMouseLeave={() => setLit((x) => (x === l.i ? null : x))}>
+                  <title>{`${l.size} notes${l.more.length ? `; also ${l.more.join(", ")}` : ""}. Most typical: “${l.central?.title ?? ""}”`}</title>
+                  {l.i < COLOURS && <circle cx={l.at.x - 8} cy={l.at.y - 4} r={4} />}
+                  <text x={l.at.x} y={l.at.y}>
+                    {l.name}
+                  </text>
+                </g>
+              ))}
               {label && (
                 <text className="dot-label" x={label.at.x + 8} y={label.at.y - 8}>
                   {label.note.title}

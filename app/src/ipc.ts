@@ -63,5 +63,7 @@ export type LandscapeNote = NoteSummary & { links: string[]; vector: number[] };
 export type Landscape = { notes: LandscapeNote[]; indexing: boolean };
 /** Every note with its embedding, for the Landscape. */
 export const landscape = () => invoke<Landscape>("landscape");
+/** The `n` words that set each group of notes apart from the others. */
+export const topicWords = (groups: string[][], n: number) => invoke<string[][]>("topic_words", { groups, n });
 
 export const onVaultChanged = (f: () => void): Promise<UnlistenFn> => listen("vault-changed", f);

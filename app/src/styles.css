@@ -1,4 +1,7 @@
 :root {
+  /* The Landscape's topic colours: validated for colour-blind separation on --bg (dataviz palette). */
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
   --bg: #f7f5f0;
   --panel: #efece5;
   --card: #ffffff;
@@ -16,6 +19,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
     --bg: #1c1f1e;
     --panel: #232726;
     --card: #2a2f2d;
@@ -310,8 +315,22 @@ body.resizing { cursor: col-resize; user-select: none; }
 .landscape-canvas svg { position: absolute; inset: 0; }
 .landscape-canvas .map-empty { inset: 45% 0 auto; }
 .landscape .dot { cursor: pointer; }
-.landscape .dot circle { fill: var(--accent); opacity: 0.75; }
-.landscape .dot.private circle { fill: var(--muted); }
+.landscape .dot circle { fill: var(--accent); opacity: 0.8; }
+.landscape .t1 circle { fill: var(--series-1); }
+.landscape .t2 circle { fill: var(--series-2); }
+.landscape .t3 circle { fill: var(--series-3); }
+.landscape .t4 circle { fill: var(--series-4); }
+.landscape .t5 circle { fill: var(--series-5); }
+.landscape .t6 circle { fill: var(--series-6); }
+.landscape .t7 circle { fill: var(--series-7); }
+.landscape .t8 circle { fill: var(--series-8); }
+.landscape .dot.other circle { fill: var(--muted); opacity: 0.6; }
+.landscape .dot.loner circle:not(.halo) { fill: none; stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
+.landscape svg.lit .dot:not(.in-lit) { opacity: 0.2; }
+.landscape .topic-label { cursor: default; }
+.landscape .topic-label text { font-size: 12px; font-weight: 600; fill: var(--text); text-anchor: start; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.landscape .topic-label.other text { font-weight: 500; fill: var(--muted); }
+.landscape .topic-label circle { stroke: var(--bg); stroke-width: 2; }
 .landscape .dot:hover circle { opacity: 1; }
 .landscape .dot.shelved circle:not(.halo) { stroke: var(--text); stroke-width: 1.5; }
 .landscape .dot .halo { fill: var(--highlight-soft); stroke: none; opacity: 1; }

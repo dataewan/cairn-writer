@@ -353,6 +353,15 @@ fn landscape(app: State<App>) -> Res<Landscape> {
     })
 }
 
+/// Names for groups of notes (the Landscape's topics): the `n` words that set each group apart.
+#[tauri::command]
+fn topic_words(app: State<App>, groups: Vec<Vec<String>>, n: usize) -> Res<Vec<Vec<String>>> {
+    with_vault(&app, |v| {
+        let groups: Vec<Vec<cairn_core::NoteId>> = groups.iter().map(|g| g.iter().filter_map(|id| v.note_by_name(id).map(|n| n.id.clone())).collect()).collect();
+        Ok(cairn_core::topics::topic_keywords(v, &groups, n))
+    })
+}
+
 #[tauri::command]
 fn ask_size(app: State<App>, request: ask::Request) -> Res<ask::Size> {
     with_vault(&app, |v| Ok(ask::size(v, &request)))
@@ -595,7 +604,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, landscape, search, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, landscape, topic_words, search, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Writer");
 }

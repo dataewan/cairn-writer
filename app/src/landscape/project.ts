@@ -67,25 +67,26 @@ export async function project(vectors: number[][], onProgress?: (done: number) =
 }
 
 // Named for the layout's settings, so a change of settings lays it out afresh.
-export const CACHE = "cairn.landscape.v2";
+export const CACHE = "cairn.landscape.v3";
 
-/** A layout kept between visits, for exactly this set of notes. */
-type Cached = { ids: string[]; points: Point[] };
+/** A layout and its topics, kept between visits, for exactly this set of notes. */
+export type Laid = { points: Point[]; of: number[]; topics: { members: number[]; central: number }[] };
+type Cached = Laid & { ids: string[] };
 
 /** The cached layout, if it was made for exactly these notes (in this order). */
-export function cachedLayout(ids: string[]): Point[] | null {
+export function cachedLayout(ids: string[]): Laid | null {
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE) ?? "null") as Cached | null;
     if (!cached || cached.ids.length !== ids.length || cached.ids.some((id, i) => id !== ids[i])) return null;
-    return cached.points;
+    return cached;
   } catch {
     return null;
   }
 }
 
-export function cacheLayout(ids: string[], points: Point[]) {
+export function cacheLayout(ids: string[], laid: Laid) {
   try {
-    localStorage.setItem(CACHE, JSON.stringify({ ids, points } satisfies Cached));
+    localStorage.setItem(CACHE, JSON.stringify({ ids, ...laid } satisfies Cached));
   } catch {
     // Only a convenience: it's laid out again next time.
   }

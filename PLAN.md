@@ -411,7 +411,7 @@ Everything is local; nothing is sent to a model.
 ### Steps (each one tried before the next)
 
 1. The vectors command, and the landscape drawn with UMAP: dots, the open note highlighted, hover titles, click to preview, zoom and pan. The layout cached. *Built.* A Redraw button lays it out again from scratch; Enter, m, ⇧S and ⇧L work on the selected note already.
-2. Topics: HDBSCAN (tested), colours, and names from c-TF-IDF with the central note.
+2. Topics: HDBSCAN (tested), colours, and names from c-TF-IDF with the central note. *Built.* Tuned on the vault: a smallest topic of 8 notes and 3 samples gives about 30 topics, a quarter of notes alone, and 71% of links inside one topic. The 8 biggest topics have colours (the dataviz palette, checked for colour-blind separation on both backgrounds); the rest share a neutral ink, and every topic is named on the landscape, so colour is never the only way to tell them apart. Names skip common words and keep one of a word's singular and plural. Hovering a name lights up its notes.
 3. Discovery: loners, bridges and strangers, and the d key.
 4. Keys, links on hover, and placing new notes without redrawing.
 
