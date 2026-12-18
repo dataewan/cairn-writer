@@ -235,6 +235,63 @@ fn suggest(app: State<App>, text: String, exclude: Vec<String>, n: usize) -> Res
     })
 }
 
+#[derive(Serialize)]
+struct Neighbourhood {
+    linked: Vec<LinkedNote>,
+    more_linked: usize,
+    similar: Vec<NearNote>,
+    /// Embeddings aren't ready, so there are links but no similar notes yet.
+    indexing: bool,
+}
+
+#[derive(Serialize)]
+struct LinkedNote {
+    #[serde(flatten)]
+    note: NoteSummary,
+    out: bool,
+    back: bool,
+    label: String,
+    score: f32,
+}
+
+#[derive(Serialize)]
+struct NearNote {
+    #[serde(flatten)]
+    note: NoteSummary,
+    score: f32,
+    nearest: Option<String>,
+}
+
+/// The notes around a note (`id`), or around a draft's `text` and the note ids it `links` to:
+/// linked notes, and similar notes not linked yet.
+#[tauri::command]
+fn neighbourhood(app: State<App>, id: Option<String>, text: Option<String>, links: Vec<String>, max_linked: usize, max_similar: usize) -> Res<Neighbourhood> {
+    use cairn_core::neighbourhood::{Centre, neighbourhood};
+    let index = app.index.lock().unwrap();
+    let (embeddings, indexing) = match &*index {
+        Index::Ready(e) => (Some(e), false),
+        Index::Building => (None, true),
+        Index::Failed(e) => return Err(e.clone()),
+    };
+    let embedder = embedder();
+    with_vault(&app, |v| {
+        let id = id.map(|i| v.note_by_name(&i).map(|n| n.id.clone()).ok_or(format!("no note {i}"))).transpose()?;
+        let links: Vec<_> = links.iter().filter_map(|l| v.note_by_name(l).map(|n| n.id.clone())).collect();
+        let centre = match (&id, &text) {
+            (Some(id), _) => Centre::Note(id),
+            (None, Some(text)) => Centre::Text { text, links: &links },
+            (None, None) => return Err("nothing to centre on".into()),
+        };
+        let n = neighbourhood(v, embeddings.map(|e| (e, &embedder as _)), centre, max_linked, max_similar).map_err(err)?;
+        Ok(Neighbourhood {
+            linked: n.linked.into_iter().map(|l| LinkedNote { note: summary(l.note), out: l.out, back: l.back, label: l.label, score: l.score }).collect(),
+            more_linked: n.more_linked,
+            similar: n.similar.into_iter().map(|s| NearNote { note: summary(s.note), score: s.score, nearest: s.nearest.map(|i| i.as_str().to_string()) }).collect(),
+            indexing,
+        })
+    })
+}
+
 #[tauri::command]
 fn ask_size(app: State<App>, request: ask::Request) -> Res<ask::Size> {
     with_vault(&app, |v| Ok(ask::size(v, &request)))
@@ -505,7 +562,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, search, note_links, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, search, note_links, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Writer");
 }

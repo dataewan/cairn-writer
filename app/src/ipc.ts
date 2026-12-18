@@ -52,6 +52,12 @@ export const editAskInstructions = (mode: AskMode = "section") => invoke<void>("
 
 export type SearchHit = NoteSummary & { snippet: string };
 export const search = (query: string, n: number) => invoke<SearchHit[]>("search", { query, n });
+export type LinkedNote = NoteSummary & { out: boolean; back: boolean; label: string; score: number };
+export type NearNote = NoteSummary & { score: number; nearest: string | null };
+export type Neighbourhood = { linked: LinkedNote[]; more_linked: number; similar: NearNote[]; indexing: boolean };
+/** The notes around a note, or around a draft's text and the notes it links to. */
+export const neighbourhood = (centre: { id: string } | { text: string; links: string[] }, maxLinked: number, maxSimilar: number) =>
+  invoke<Neighbourhood>("neighbourhood", { id: null, text: null, links: [], ...centre, maxLinked, maxSimilar });
 export const noteLinks = (id: string) => invoke<{ links: NoteSummary[]; backlinks: NoteSummary[] }>("note_links", { id });
 
 export const onVaultChanged = (f: () => void): Promise<UnlistenFn> => listen("vault-changed", f);

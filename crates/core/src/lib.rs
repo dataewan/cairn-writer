@@ -5,6 +5,7 @@ pub mod embed;
 mod graph;
 mod links;
 mod lint;
+pub mod neighbourhood;
 mod note;
 mod privacy;
 

@@ -232,8 +232,34 @@ impl Embeddings {
 
     /// Notes most similar to free text, e.g. a topic or a new idea.
     pub fn similar_to_text<'a>(&self, vault: &'a Vault, embedder: &dyn Embedder, text: &str, n: usize, exclude: impl Fn(&Note) -> bool) -> Result<Vec<Similar<'a>>> {
-        let v = embedder.embed(&[query_text(&self.model, text)])?.pop().map(normalise).unwrap_or_default();
+        let v = self.text_vector(embedder, text)?;
         Ok(self.rank(vault, &v, n, exclude))
+    }
+
+    /// The embedding of free text, to compare against notes with `similar_to_vector` or `score`.
+    pub fn text_vector(&self, embedder: &dyn Embedder, text: &str) -> Result<Vec<f32>> {
+        Ok(embedder.embed(&[query_text(&self.model, text)])?.pop().map(normalise).unwrap_or_default())
+    }
+
+    /// Embeddings made directly from vectors, for tests elsewhere in the crate.
+    #[cfg(test)]
+    pub(crate) fn from_vectors(model: &str, vectors: impl IntoIterator<Item = (NoteId, Vec<f32>)>) -> Embeddings {
+        Embeddings { model: model.into(), vectors: vectors.into_iter().map(|(id, v)| (id, normalise(v))).collect() }
+    }
+
+    /// A note's embedding, if it has been indexed.
+    pub fn vector(&self, id: &NoteId) -> Option<&[f32]> {
+        self.vectors.get(id).map(Vec::as_slice)
+    }
+
+    /// How similar a note is to `query` (cosine similarity), if the note has been indexed.
+    pub fn score(&self, query: &[f32], id: &NoteId) -> Option<f32> {
+        Some(dot(self.vectors.get(id)?, query))
+    }
+
+    /// Notes most similar to an embedding, best first, leaving out anything `exclude` rejects.
+    pub fn similar_to_vector<'a>(&self, vault: &'a Vault, query: &[f32], n: usize, exclude: impl Fn(&Note) -> bool) -> Vec<Similar<'a>> {
+        self.rank(vault, query, n, exclude)
     }
 
     fn rank<'a>(&self, vault: &'a Vault, query: &[f32], n: usize, exclude: impl Fn(&Note) -> bool) -> Vec<Similar<'a>> {
@@ -242,13 +268,17 @@ impl Embeddings {
             .filter(|note| !exclude(note))
             .filter_map(|note| {
                 let v = self.vectors.get(&note.id)?;
-                Some(Similar { note, score: v.iter().zip(query).map(|(a, b)| a * b).sum() })
+                Some(Similar { note, score: dot(v, query) })
             })
             .collect();
         scored.sort_by(|a, b| b.score.total_cmp(&a.score));
         scored.truncate(n);
         scored
     }
+}
+
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn normalise(mut v: Vec<f32>) -> Vec<f32> {
