@@ -270,32 +270,31 @@ A normal mode for restructuring writing, alongside the usual typing. Like [Helix
 
 - A *Modal* toggle in the editor header, remembered between sessions. Off, the editor is exactly as it is now.
 - On, files open in normal mode. **i** (or **a**, **o**, **O**) switches to insert mode, which is ordinary typing; **Esc** goes back to normal mode.
-- Normal mode shows a block cursor and NOR in the header; insert mode shows the usual cursor and INS.
+- Normal mode shows NOR in the header and highlights the selected unit instead of showing a cursor; insert mode shows the usual cursor and INS.
 - The ⌘ shortcuts (formatting, ⌘K, ⌘P, ⌥↑↓ and so on) work in both modes. In normal mode, keys that aren't commands do nothing, so stray keys never type into the text.
 
 ### Normal mode
 
-The keys follow Helix where Helix has an equivalent, and are adapted for prose where it doesn't (Helix is built for code, where the line is the unit; in writing the units are the paragraph and the section).
+Helix's idea (select, then act) adapted for prose: instead of characters, words and lines, normal mode moves through the structure of the writing. Word-level editing is left to insert mode.
 
-**Moving and selecting**
+**Moving between units**
+
+Normal mode always has one unit selected, highlighted, with a bar down the side of the section it's in. Units form a hierarchy: **section → paragraph (or list item, table, code block) → sentence → link**.
 
 | Key | Does |
 |---|---|
-| h j k l (or arrows) | move by character and by visual line |
-| w b e | select to the next word start, previous word start, word end |
-| x | select the block at the cursor (paragraph, list item, heading line, table); again adds the next block |
-| X | select the section at the cursor, with its subsections; again adds the next sibling section |
-| ]p [p | next and previous block |
-| ]s [s | next and previous heading |
-| gg ge | start and end of the document |
-| v | extend mode: motions grow the selection instead of replacing it |
-| ; | collapse the selection to the cursor |
+| ← → (or h l) | step out to the unit holding this one, or in to the first unit inside it. A section's first unit is its first paragraph, or its first subsection if it has no text of its own |
+| ↑ ↓ (or k j) | the previous or next unit at the same level, across paragraphs and sections. A section moves among sections at its level or above |
+| gg ge | the first or last unit at this level |
+| click | selects the paragraph clicked on |
+
+Sentences end at . ! ? or … before a space, not inside brackets or links, so abbreviations like "e.g." split a sentence; good enough to start with.
 
 **Acting on the selection**
 
 | Key | Does |
 |---|---|
-| J K | move the selected blocks or section down or up past their sibling, keeping the selection (as ⌥↓ ⌥↑, but on exactly what's selected) |
+| J K | move the selected paragraph or section down or up past its sibling, keeping it selected (as ⌥↓ ⌥↑) |
 | < > | promote or demote the selected section: every heading in it goes up or down a level |
 | d | cut |
 | c | cut and go to insert mode |
@@ -316,18 +315,18 @@ The keys follow Helix where Helix has an equivalent, and are adapted for prose w
 
 ### How it's built
 
-- No Vim or Helix library: a CodeMirror extension of our own. A state field holds the mode and any half-typed prefix (g, Space, [ or ]), and a high-precedence key handler runs commands in normal mode and swallows other keys.
-- Selections of blocks and sections come from the existing `blockAt` and `sectionAt` in `structure.ts`; moving reuses `moveBlock` and `moveSection`. The new pieces (extending by the next block or sibling section, promoting a section, the word motions) are pure functions over lines, unit-tested like the rest of `structure.ts`.
+- No Vim or Helix library: a CodeMirror extension of our own (`modal.ts`). A state field holds the mode, the selected unit and any half-typed prefix (g or Space), and a high-precedence key handler runs commands in normal mode and swallows other keys.
+- The selected unit is kept in that field and drawn as a highlight; the editor's real selection is only a hidden cursor at its start, so live preview doesn't reveal the Markdown of a whole section.
+- The hierarchy is `units.ts`: pure functions over the text, built on `blockAt` and `sectionFrom` in `structure.ts`, and tested. Moving reuses `moveBlock` and `moveSection`.
 - Space n reuses the ⌘⇧N new-note prompt; Space l reuses the ⌘K note search.
 
 ### Steps (each one tried before the next)
 
-1. The toggle, normal and insert modes, the mode indicator and block cursor, and the basic motions (h j k l, w b e, gg ge, i a o O, Esc).
-2. Selecting blocks and sections (x, X, repeating them, ]p [p ]s [s, v, ;).
-3. Acting on selections: J K, < >, d c y p P, u U.
-4. Links and notes: Space n, Space l, gd, Space p, Space s, Space m. Add the modal keys to *Shortcuts*.
+1. The toggle, normal and insert modes, the mode indicator, moving between units (← → ↑ ↓, h j k l, gg ge), the highlight, and i a o O, Esc.
+2. Acting on the selected unit: J K, < >, d c y p P, u U.
+3. Links and notes: Space n, Space l, gd, Space p, Space s, Space m. Add the modal keys to *Shortcuts*.
 
 ### Open questions
 
 - **What Space n leaves behind for a section.** Proposed: the section is replaced by a single line linking the new note, `[Heading](./id.md)`, at the same place. The alternative is to keep the heading and put the link under it.
-- **Later, if it earns its place:** multiple selections (central to Helix, but not needed for moving sections), a sentence unit, and `.` to repeat.
+- **Later, if it earns its place:** selecting several units at once, moving sentences, and `.` to repeat.

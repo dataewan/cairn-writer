@@ -14,6 +14,7 @@ import { tables } from "./tables";
 import { grammar } from "./grammar";
 import { noteLinkAtCursor, peeks, togglePeekAtCursor } from "./peek";
 import { ownSectionText } from "./structure";
+import { modal, modeOf, type Mode } from "./modal";
 
 /** What the suggestions panel can do to the open document. */
 export type EditorApi = {
@@ -60,6 +61,10 @@ type Props = {
   onForward: () => void;
   /** Check grammar and style with Harper (spelling is always checked by macOS). */
   grammarCheck: boolean;
+  /** Helix-style modal editing: normal mode to select and act, insert mode to type. */
+  modalEditing: boolean;
+  /** The current mode, or null when modal editing is off. */
+  onMode: (mode: Mode | null) => void;
   /** Put a note on the shelf. */
   onShelve: (id: string) => void;
   /** Follow a link's destination; returns false if it isn't one the app can open. */
@@ -69,7 +74,7 @@ type Props = {
   api: React.RefObject<EditorApi | null>;
 };
 
-export default function Editor({ path, notes, diskVersion, goto, grammarCheck, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
+export default function Editor({ path, notes, diskVersion, goto, grammarCheck, modalEditing, onMode, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // What the file held when we last read or saved it; saving checks the disk still matches.
@@ -81,6 +86,12 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, o
   const grammarSlot = useRef(new Compartment());
   const grammarOn = useRef(grammarCheck);
   grammarOn.current = grammarCheck;
+  const modalSlot = useRef(new Compartment());
+  const modalOn = useRef(modalEditing);
+  modalOn.current = modalEditing;
+  const modeRef = useRef(onMode);
+  modeRef.current = onMode;
+  const modalExtension = useRef(modal((m) => modeRef.current(m)));
   const followRef = useRef(onFollow);
   followRef.current = onFollow;
   const shelveRef = useRef(onShelve);
@@ -182,6 +193,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, o
               // macOS's own spell check: red underlines, suggestions on right-click, your dictionary.
               EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "off", autocapitalize: "off" }),
               grammarSlot.current.of(grammarOn.current ? grammar : []),
+              modalSlot.current.of(modalOn.current ? modalExtension.current : []),
               linkCompletion(notes),
               EditorView.updateListener.of((u) => {
                 if (u.docChanged || u.selectionSet) reportContext(u.state);
@@ -200,6 +212,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, o
           }),
         });
         reportContext(view.current.state);
+        modeRef.current(modeOf(view.current.state));
         // A jump asked for while the file was loading.
         if (pendingGoto.current) jumpTo(pendingGoto.current);
         else view.current.focus();
@@ -244,6 +257,14 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, o
   useEffect(() => {
     view.current?.dispatch({ effects: grammarSlot.current.reconfigure(grammarCheck ? grammar : []) });
   }, [grammarCheck]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    v.dispatch({ effects: modalSlot.current.reconfigure(modalEditing ? modalExtension.current : []) });
+    modeRef.current(modeOf(v.state));
+    v.focus();
+  }, [modalEditing]);
 
   api.current = {
     cursor: () => view.current?.state.selection.main.head ?? null,

@@ -77,7 +77,8 @@ export function sectionAt(lines: string[], at: number): Range | null {
   return sectionFrom(lines, start, code);
 }
 
-function sectionFrom(lines: string[], start: number, code = fenced(lines)): Range {
+/** The section headed at line `start`: the heading and everything under it, up to the next heading at its level or above. */
+export function sectionFrom(lines: string[], start: number, code = fenced(lines)): Range {
   const level = headingLevel(lines[start]);
   let end = start + 1;
   while (end < lines.length && !(headingLevel(lines[end]) && headingLevel(lines[end]) <= level && !code[end])) end++;

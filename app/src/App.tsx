@@ -12,6 +12,7 @@ import { formatNoteTime, noteTime } from "./dates";
 import QuickOpen, { type Openable } from "./QuickOpen";
 import Resizer from "./Resizer";
 import Editor, { type EditorApi } from "./editor/Editor";
+import type { Mode } from "./editor/modal";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
 import { follow } from "./links";
 import { linkedIds, sectionQuery, useRelated } from "./related";
@@ -26,6 +27,7 @@ const LAST_VIEW = "cairn.view";
 const RECENT_SHOWN = 12;
 const PANEL_WIDTH = "cairn.panelWidth";
 const GRAMMAR = "cairn.grammar";
+const MODAL = "cairn.modal";
 
 function stored<T>(key: string, fallback: T): T {
   try {
@@ -72,6 +74,8 @@ export default function App() {
   const [context, setContext] = useState({ section: "", doc: "", line: 1 });
   const [help, setHelp] = useState(false);
   const [grammarCheck, setGrammarCheck] = useState<boolean>(stored(GRAMMAR, true));
+  const [modalEditing, setModalEditing] = useState<boolean>(stored(MODAL, false));
+  const [mode, setMode] = useState<Mode | null>(null);
   const [askTrigger, setAskTrigger] = useState(0);
   const editor = useRef<EditorApi | null>(null);
   const asks = useAsks();
@@ -466,6 +470,18 @@ export default function App() {
                   </button>
                 )}
                 <button
+                  className={modalEditing ? "toggle on" : "toggle"}
+                  title={modalEditing ? "Modal editing is on: normal mode selects and acts, i types, Esc comes back. Click to turn it off" : "Modal editing, Helix-style: select blocks and sections, then act"}
+                  onClick={() =>
+                    setModalEditing((m) => {
+                      store(MODAL, !m);
+                      return !m;
+                    })
+                  }
+                >
+                  {modalEditing && mode ? <span className={`mode ${mode}`}>{mode === "normal" ? "NOR" : "INS"}</span> : "Modal"}
+                </button>
+                <button
                   className={grammarCheck ? "toggle on" : "toggle"}
                   title="Check grammar and style with Harper, on this machine (spelling is always checked)"
                   onClick={() =>
@@ -499,6 +515,8 @@ export default function App() {
               diskVersion={diskVersion}
               goto={goto}
               grammarCheck={grammarCheck}
+              modalEditing={modalEditing}
+              onMode={setMode}
               onFollow={(url) => followRef.current(url)}
               onShelve={(id) => {
                 shelf.add(id);
