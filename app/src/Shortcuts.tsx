@@ -61,6 +61,8 @@ const LANDSCAPE: List = [
   ["scroll  drag", "zoom; move around"],
   ["+ −  0", "zoom in, out; see the whole vault"],
   ["click  double-click", "read it alongside; open it"],
+  ["d  ⇧D", "the next or previous discovery: loners, bridges, strangers, islands (chosen at the top)"],
+  ["click a strangers' line", "link them"],
   ["hover a topic's name", "light up its notes (the tooltip has its most typical note)"],
   ["Enter  m", "open the selected note; see it on the Map"],
   ["⇧S  ⇧L", "shelve it; link it from the open note"],

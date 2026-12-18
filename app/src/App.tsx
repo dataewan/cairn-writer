@@ -500,6 +500,19 @@ export default function App() {
                 say(`Linked “${note.title}” at the cursor in “${draft ?? opened.path}”`);
               }
             }}
+            onLinkNotes={async (from, to) => {
+              // The note open in the editor is changed there, so nothing it holds is lost.
+              if (opened?.note === from.id && !draftName(opened.path)) editor.current?.rewriteEnd((doc) => appendLink(doc, to.id, to.title));
+              else {
+                try {
+                  const text = await ipc.readFile(from.path);
+                  await ipc.writeFile(from.path, appendLink(text, to.id, to.title), text);
+                } catch (e) {
+                  return say(`Couldn't link: ${e}`);
+                }
+              }
+              say(`Added a link to “${to.title}” at the end of “${from.title}”`);
+            }}
             onClose={() => setLandscape(false)}
             onSay={say}
           />

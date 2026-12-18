@@ -331,6 +331,16 @@ body.resizing { cursor: col-resize; user-select: none; }
 .landscape .topic-label text { font-size: 12px; font-weight: 600; fill: var(--text); text-anchor: start; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .landscape .topic-label.other text { font-weight: 500; fill: var(--muted); }
 .landscape .topic-label circle { stroke: var(--bg); stroke-width: 2; }
+.landscape .discover { display: flex; gap: 4px; margin-left: 12px; }
+.landscape .dot.found .halo { fill: none; stroke: var(--highlight); stroke-width: 2; }
+.landscape .dot.found circle:not(.halo) { opacity: 1; }
+.landscape .pair-line { stroke: var(--highlight); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
+.landscape .pair-hit { stroke: transparent; stroke-width: 14; cursor: pointer; }
+.landscape .pair:hover .pair-line { stroke-width: 3; }
+.landscape .pair.linked .pair-hit { cursor: default; }
+.landscape .pair.linked .pair-line { stroke-dasharray: none; stroke: var(--accent); }
+.landscape .discovery { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: default; }
+.landscape .discovery .why { flex: 1; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .landscape .dot:hover circle { opacity: 1; }
 .landscape .dot.shelved circle:not(.halo) { stroke: var(--text); stroke-width: 1.5; }
 .landscape .dot .halo { fill: var(--highlight-soft); stroke: none; opacity: 1; }

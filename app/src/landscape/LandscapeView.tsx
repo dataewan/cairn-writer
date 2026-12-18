@@ -4,8 +4,21 @@ import type { Shelf } from "../shelf";
 import Resizer from "../Resizer";
 import Shortcuts from "../Shortcuts";
 import { Preview } from "../map/MapView";
-import { CACHE, cacheLayout, cachedLayout, project, type Laid, type Point } from "./project";
+import { CACHE, cacheLayout, cachedLayout, centred, project, type Laid, type Point } from "./project";
 import { findTopics } from "./topics";
+import { bridges, islands, loners, strangers } from "./discover";
+
+/** The kinds of discovery, in the order the header offers them. */
+const KINDS = [
+  { id: "loners", label: "Loners", hint: "Notes that belong to no topic, the least linked first" },
+  { id: "bridges", label: "Bridges", hint: "Notes nearly as close to another topic as to their own" },
+  { id: "strangers", label: "Strangers", hint: "Pairs of notes very close in meaning, with no link between them" },
+  { id: "islands", label: "Islands", hint: "The smallest topics" },
+] as const;
+type Kind = (typeof KINDS)[number]["id"];
+
+/** One discovery, as shown: the notes and topics it's about, and a line saying why. */
+type Found = { notes: number[]; topics: number[]; why: string; pair?: [number, number] };
 
 /** Topics with a colour of their own: the biggest, as many as there are distinct colours. */
 const COLOURS = 8;
@@ -49,6 +62,8 @@ type Props = {
   onMap: (id: string) => void;
   /** Links the note from what's open in the editor. */
   onLink: (note: ipc.NoteSummary) => void;
+  /** Adds a link to `to` at the end of `from` (for strangers). */
+  onLinkNotes: (from: ipc.NoteSummary, to: ipc.NoteSummary) => void;
   onClose: () => void;
   onSay: (text: string) => void;
 };
@@ -67,9 +82,13 @@ const WHOLE: View = { k: 1, x: 0, y: 0 };
  * The Landscape: every note as a dot, placed so that notes close in meaning sit together.
  * Hover a dot for its title, click it to read it alongside; scroll to zoom, drag to move.
  */
-export default function LandscapeView({ here, hereName, linkedFromHere, shelf, onOpen, onMap, onLink, onClose, onSay }: Props) {
+export default function LandscapeView({ here, hereName, linkedFromHere, shelf, onOpen, onMap, onLink, onLinkNotes, onClose, onSay }: Props) {
   const [state, setState] = useState<State>({ kind: "loading", stage: "Laying out the notes", progress: 0 });
   const [lit, setLit] = useState<number | null>(null);
+  const [kind, setKind] = useState<Kind | null>(null);
+  const [step, setStep] = useState(0);
+  /** Stranger pairs linked while here, so they show as linked without reloading. */
+  const [joined, setJoined] = useState<Set<string>>(new Set());
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string | null>(here);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -130,6 +149,82 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
       return { k, x: cx - (cx - v.x) * (k / v.k), y: cy - (cy - v.y) * (k / v.k) };
     });
 
+  // Discoveries, worked out once the notes are laid out. Strangers compare every pair of notes
+  // (a second or so), so only when asked for.
+  const ready = state.kind === "ready" ? state : null;
+  const vectors = useMemo(() => (ready ? centred(ready.notes.map((n) => n.vector)) : []), [ready]);
+  const index = useMemo(() => new Map(ready?.notes.map((n, i) => [n.id, i]) ?? []), [ready]);
+  const links = useMemo(() => {
+    const set = new Set<string>();
+    ready?.notes.forEach((n, i) =>
+      n.links.forEach((id) => {
+        const j = index.get(id);
+        if (j !== undefined) set.add(`${Math.min(i, j)}-${Math.max(i, j)}`);
+      }),
+    );
+    return set;
+  }, [ready, index]);
+  const linked = (a: number, b: number) => links.has(`${Math.min(a, b)}-${Math.max(a, b)}`);
+  const found = useMemo((): Found[] => {
+    if (!ready || !kind) return [];
+    const { notes, laid, names } = ready;
+    const name = (t: number) => `“${(names[t] ?? []).slice(0, NAME_WORDS).join(" · ") || `topic ${t + 1}`}”`;
+    const linkCount = notes.map((_, i) => notes[i].links.filter((id) => index.has(id)).length + notes.filter((m) => m.links.includes(notes[i].id)).length);
+    switch (kind) {
+      case "loners":
+        return loners(laid.of, notes.map((n) => n.id), linkCount).map((i) => ({ notes: [i], topics: [], why: `In no topic, with ${linkCount[i] || "no"} link${linkCount[i] === 1 ? "" : "s"}` }));
+      case "bridges":
+        return bridges(vectors, laid.topics).map((b) => ({ notes: [b.note], topics: b.topics, why: `Between ${name(b.topics[0])} and ${name(b.topics[1])}` }));
+      case "strangers":
+        return strangers(vectors, linked).map((s) => ({
+          notes: [s.a, s.b],
+          topics: [],
+          pair: [s.a, s.b],
+          why: notes[s.a].title.trim().toLowerCase() === notes[s.b].title.trim().toLowerCase() ? "Same title, not linked: maybe the same note twice" : "Close in meaning, not linked",
+        }));
+      case "islands":
+        return islands(laid.topics).map((t) => ({ notes: laid.topics[t].members, topics: [t], why: `${name(t)}: a small topic of ${laid.topics[t].members.length} notes` }));
+    }
+  }, [ready, kind, vectors, index, links]);
+  const current = kind && found.length ? found[Math.min(step, found.length - 1)] : null;
+
+  /** Moves the view to show `points` in the middle, zooming in to a single note. */
+  const focusOn = (points: Point[]) => {
+    const xs = points.map((p) => left + p.x * side);
+    const ys = points.map((p) => top + p.y * side);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const k = Math.min(points.length === 1 ? Math.max(view.k, 3) : 6, (size.w * 0.6) / Math.max(x1 - x0, 1), (size.h * 0.6) / Math.max(y1 - y0, 1));
+    setView({ k, x: size.w / 2 - ((x0 + x1) / 2) * k, y: size.h / 2 - ((y0 + y1) / 2) * k });
+  };
+
+  /** Shows discovery `i` of the current kind: selects its note and moves the view to it. */
+  const show = (i: number, list = found) => {
+    if (!ready || !list.length) return;
+    const n = (i + list.length) % list.length;
+    setStep(n);
+    const f = list[n];
+    // An island selects its most typical note; anything else, its first.
+    setSelected(ready.notes[f.topics.length === 1 && !f.pair && f.notes.length > 1 ? ready.laid.topics[f.topics[0]].central : f.notes[0]].id);
+    focusOn(f.notes.map((m) => ready.laid.points[m]));
+  };
+  // Choosing a kind shows its first discovery.
+  useEffect(() => {
+    if (kind && found.length) show(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, found]);
+
+  const choose = (k: Kind) => {
+    setStep(0);
+    setKind((current) => (current === k ? null : k));
+  };
+
+  const linkPair = () => {
+    if (!ready || !current?.pair) return;
+    const [a, b] = current.pair.map((i) => ready.notes[i]);
+    onLinkNotes(a, b);
+    setJoined((j) => new Set(j).add(`${a.id}-${b.id}`));
+  };
+
   const shelve = () => {
     if (!selectedNote) return;
     const on = shelf.has(selectedNote.id);
@@ -143,8 +238,9 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
     onLink(selectedNote);
   };
 
-  const keys = useRef({ onClose, zoom, shelve, link, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) });
-  keys.current = { onClose, zoom, shelve, link, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) };
+  const next = (dir: 1 | -1) => (kind ? show(step + dir) : setKind("loners"));
+  const keys = useRef({ onClose, zoom, shelve, link, next, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) });
+  keys.current = { onClose, zoom, shelve, link, next, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -158,6 +254,8 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
       else if (plain && e.key === "m") k.map();
       else if (plain && e.key === "S") k.shelve();
       else if (plain && e.key === "L") k.link();
+      else if (plain && e.key === "d") k.next(1);
+      else if (plain && e.key === "D") k.next(-1);
       else return;
       e.preventDefault();
     };
@@ -217,6 +315,15 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
           Landscape
           {state.kind === "ready" && <span className="muted small"> · {state.notes.length} notes</span>}
         </span>
+        {state.kind === "ready" && (
+          <div className="discover" title="Things worth a second look (d and ⇧D step through them)">
+            {KINDS.map((k) => (
+              <button key={k.id} className={kind === k.id ? "toggle on" : "toggle"} title={k.hint} onClick={() => choose(k.id)}>
+                {k.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="actions">
           <button className="toggle" title="See the whole vault (0)" onClick={() => setView(WHOLE)}>
             Fit
@@ -247,14 +354,37 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
           )}
           {state.kind === "error" && <p className="error small map-empty">{state.message}</p>}
           {state.kind === "ready" && (
-            <svg width={size.w} height={size.h} className={lit !== null ? "lit" : ""} onClick={() => !dragged.current && setSelected(null)}>
+            <svg width={size.w} height={size.h} className={lit !== null || current?.topics.length ? "lit" : ""} onClick={() => !dragged.current && setSelected(null)}>
+              {current?.pair &&
+                (() => {
+                  const [a, b] = current.pair.map((i) => screen(state.laid.points[i]));
+                  const [from, to] = current.pair.map((i) => state.notes[i]);
+                  const done = joined.has(`${from.id}-${to.id}`);
+                  // A wide invisible line under the dashed one, so it's easy to click.
+                  return (
+                    <g
+                      className={done ? "pair linked" : "pair"}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!done) linkPair();
+                      }}
+                    >
+                      <title>{done ? "Linked" : `Click to link them: adds a link to “${to.title}” at the end of “${from.title}”`}</title>
+                      <line className="pair-hit" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                      <line className="pair-line" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                    </g>
+                  );
+                })()}
               {state.notes.map((n, i) => {
                 const { x, y } = screen(state.laid.points[i]);
                 if (x < -10 || y < -10 || x > size.w + 10 || y > size.h + 10) return null;
                 const topic = state.laid.of[i];
                 // The biggest topics have colours of their own; the rest share a neutral ink, and loners are hollow.
                 const colour = topic < 0 ? "loner" : topic < COLOURS ? `t${topic + 1}` : "other";
-                const cls = ["dot", colour, topic === lit ? "in-lit" : "", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", shelf.has(n.id) ? "shelved" : ""].join(" ");
+                const inLit = topic === lit || (lit === null && !!current?.topics.includes(topic));
+                const inFound = !!current && current.notes.length <= 2 && current.notes.includes(i);
+                const cls = ["dot", colour, inLit ? "in-lit" : "", inFound ? "found" : "", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", shelf.has(n.id) ? "shelved" : ""].join(" ");
                 return (
                   <g
                     key={n.id}
@@ -268,8 +398,8 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
                     }}
                     onDoubleClick={() => onOpen(n)}
                   >
-                    {(n.id === here || n.id === selected) && <circle className="halo" cx={x} cy={y} r={9} />}
-                    <circle cx={x} cy={y} r={n.id === here || n.id === selected ? 5 : 3.5} />
+                    {(n.id === here || n.id === selected || inFound) && <circle className="halo" cx={x} cy={y} r={9} />}
+                    <circle cx={x} cy={y} r={n.id === here || n.id === selected || inFound ? 5 : 3.5} />
                   </g>
                 );
               })}
@@ -282,6 +412,15 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
                   </text>
                 </g>
               ))}
+              {current?.pair &&
+                current.pair.map((i) => {
+                  const at = screen(state.laid.points[i]);
+                  return (
+                    <text key={`p${i}`} className="dot-label" x={at.x + 8} y={at.y - 8}>
+                      {state.notes[i].title}
+                    </text>
+                  );
+                })}
               {label && (
                 <text className="dot-label" x={label.at.x + 8} y={label.at.y - 8}>
                   {label.note.title}
@@ -289,6 +428,28 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
                 </text>
               )}
             </svg>
+          )}
+          {state.kind === "ready" && kind && (
+            <div className="discovery" onMouseDown={(e) => e.stopPropagation()}>
+              <button className="toggle" title="Previous (⇧D)" onClick={() => show(step - 1)} disabled={found.length < 2}>
+                ‹
+              </button>
+              <span className="count muted small">{found.length ? `${Math.min(step, found.length - 1) + 1} of ${found.length}` : "none"}</span>
+              <button className="toggle" title="Next (d)" onClick={() => show(step + 1)} disabled={found.length < 2}>
+                ›
+              </button>
+              <span className="why">{current ? current.why : `No ${KINDS.find((k) => k.id === kind)!.label.toLowerCase()} just now`}</span>
+              {current?.pair &&
+                (() => {
+                  const [a, b] = current.pair.map((i) => state.notes[i]);
+                  const done = joined.has(`${a.id}-${b.id}`);
+                  return (
+                    <button className="toggle" disabled={done} title={`Add a link to “${b.title}” at the end of “${a.title}”`} onClick={linkPair}>
+                      {done ? "Linked" : "Link them"}
+                    </button>
+                  );
+                })()}
+            </div>
           )}
         </div>
         <Preview
