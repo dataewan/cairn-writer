@@ -194,3 +194,71 @@ Drafts will eventually be compiled into polished layouts, probably long-form doc
 - **App layout:** an activity bar switching one side panel between Drafts, Outline, Explore, Related, Ask, Shelf and Capture, with quick open (⌘P) instead of a permanent notes list.
 - **No cards:** the `<!-- note: … -->` card lines were removed. A section's source notes are simply the notes it links to.
 - **Names:** the app is Cairn Writer (it was Cairn Desk), and the `cairn-<name>.md` writing files are drafts (they were desks).
+
+## 9. Experiment: the Map
+
+Links (Explore) and similarity (Related) are two kinds of edge between the same notes, so show them together as a picture instead of two lists. This is an experiment on the `plan-note-map` branch; if it doesn't work out, the branch goes.
+
+What it is for: **a)** making new connections, **b)** finding interesting notes through links, similarity or chance, and **c)** reading and editing a note.
+
+### A mode, not a panel
+
+The Map takes over the editor area for a while, because a picture needs room. This breaks the rule that the middle is always the editor, on purpose, to see how it feels.
+
+- ⌃⌥3 (where Explore was), or its activity-bar icon, switches to the Map. ⌃⌥3 or Esc goes back to the editor exactly as you left it.
+- **Opening** a note from the Map leaves the Map and opens the note in the editor.
+
+### What it shows: rings
+
+```
+              ┌──────────────────────────────┬──────────────────┐
+              │        · similar             │ PREVIEW          │
+              │    ·       ╌╌╌╌╌·            │ Context switching│
+              │  ·   ● linked      ·         │ 2021-03-04       │
+              │     ↗      ↖                 │                  │
+              │ ·  ●  [ CENTRE ]  ●  ·       │ text of the      │
+              │     ↘      ↙                 │ selected note…   │
+              │  ·   ●         ●   ·         │                  │
+              │     ·      ·   ·             │ Open Link Shelve │
+              │ ← → Trail: A › B › C         │ Centre here      │
+              └──────────────────────────────┴──────────────────┘
+```
+
+- **Centre:** the open note. For a draft, the draft itself, with the outer ring related to the section the cursor was in (as Related does now).
+- **Inner ring:** notes linked to or from the centre, drawn as solid lines with arrows showing direction (both ways shows both arrows). Hovering a line shows its label: the link text, or the sentence around it.
+- **Outer ring:** similar notes that aren't linked yet, drawn as faint dashed lines from the centre. Closer means more similar. Each sits near the inner-ring note it is most similar to, so position means something.
+- Up to about 12 notes per ring; more than that shows "+n more".
+- Private notes show with a lock, as elsewhere. The embeddings are local, so nothing leaves the machine.
+
+### What you do with it
+
+| Goal | On the Map |
+|---|---|
+| a) connect | Select a dashed note and press *Link*. The line turns solid. |
+| b) find | Click a note to preview it; *Centre here* (or double-click) makes it the centre. A trail of centres shows at the bottom, with ← → to go back and forward. |
+| c) read and edit | The preview on the right shows the selected note's text. *Open* edits it. |
+
+*Shelve* works as on note cards, so finds can be kept for later.
+
+### What goes
+
+- **⌘P becomes full-text search:** title matches first, then notes whose text matches (every word must match, as in Explore), with a snippet. It uses the existing `search` command.
+- **Explore and Related go,** replaced by ⌘P and the Map. Ask, Shelf and Capture become ⌃⌥4–6.
+
+### How it's built
+
+- A `neighbourhood` command in the app's Rust side. It takes a note id, or a draft's text plus the ids it links to, and returns the centre, its links (direction and label), and similar unlinked notes with scores. For placement, it also returns which inner-ring note each outer one is closest to. It builds on `note_links`, and on `similar_to` and `similar_to_text` in `core`. It needs tests.
+- The layout is a pure TypeScript function (neighbourhood → positions), unit-tested, and drawn as SVG in React. No graph library.
+
+### Steps (each one tried before the next)
+
+1. ⌘P searches full text.
+2. The `neighbourhood` command and the layout function, with tests.
+3. The Map mode: rings, preview, Open, *Centre here* and the trail.
+4. *Link* from the Map.
+5. Remove Explore and Related, and renumber the shortcuts.
+
+### Open questions
+
+- **Where Link writes.** Centred on the draft or note you were editing, *Link* inserts at the editor cursor, as now. After wandering to another centre, it could append a link line to the end of the centre note, or be unavailable. Try appending first?
+- **Later, if rings feel too thin:** links between the neighbours themselves (to show clusters and bridges), "bridge" notes one step sideways, highlighting notes not opened for a long time, and a whole-vault map.
