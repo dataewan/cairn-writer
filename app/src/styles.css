@@ -325,8 +325,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 .mode { font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: 0.05em; }
 .mode.normal { color: var(--accent); }
 .mode.insert { color: var(--highlight); }
+.mode.select { color: var(--danger); }
 /* In normal mode the selected unit is highlighted instead of a cursor, and its section gets a bar down the side. */
 .cm-host .cm-mode-normal .cm-content { caret-color: transparent; }
 .cm-host .cm-unit { background: var(--highlight-soft); border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .cm-host .cm-unit-section { box-shadow: inset 3px 0 0 var(--accent-soft); }
 .cm-host .cm-unit-link { outline: 2px solid var(--highlight); }
+.cm-space-hint { padding: 6px 16px; font: 12px -apple-system, sans-serif; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }

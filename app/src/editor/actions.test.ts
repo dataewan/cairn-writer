@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cut, indentItem, moveUnit, paste, shiftHeadings, unitAt } from "./actions";
+import { cut, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
 import { Units, type Unit } from "./units";
 
 const doc = "# A\n\nOne. Two.\n\nThree.\n\n## A1\n\nIn A1.\n\n# B\n\nIn B.";
@@ -126,5 +126,109 @@ describe("list items with nested items", () => {
 
   it("p pastes after an item's nested items", () => {
     expect(paste(list, units.blocks[0], { text: "- new", level: "block" }, 1).text).toBe("- one\n  - one a\n- new\n- two");
+  });
+});
+
+describe("notes and links from units", () => {
+  const text = "# Ideas\n\nA short point.\n\nThis paragraph is long enough that it should move into the note rather than be its title.\n\n- item with [a link](./202001010900-a.md)";
+  const u = new Units(text);
+  const b = (start: string) => u.blocks.find((x) => text.slice(x.from).startsWith(start))!;
+
+  it("Space n on a section keeps the heading and moves its text into the note", () => {
+    const n = noteFrom(text, u.sections[0])!;
+    expect(n.title).toBe("Ideas");
+    expect(n.body!.startsWith("A short point.")).toBe(true);
+    expect(text.slice(0, n.from) + n.before + "[Ideas](./x.md)" + text.slice(n.to)).toBe("# Ideas\n\n[Ideas](./x.md)");
+  });
+
+  it("Space n on a short paragraph uses it as the title; a long one becomes the body", () => {
+    const short = noteFrom(text, b("A short"))!;
+    expect(short.title).toBe("A short point.");
+    expect(short.body).toBeUndefined();
+    expect(noteFrom(text, b("This paragraph"))).toMatchObject({ title: "", body: expect.stringContaining("long enough") });
+  });
+
+  it("Space n on a list item keeps the marker", () => {
+    const n = noteFrom(text, b("- item"))!;
+    expect(text.slice(n.from, n.to)).toBe("item with [a link](./202001010900-a.md)");
+  });
+
+  it("Space l links a unit's words, or repoints a link", () => {
+    const change = linkUnit(text, b("A short"), "202001020000-b");
+    expect(change.insert).toBe("[A short point.](./202001020000-b.md)");
+    const link = u.links(b("- item"))[0];
+    expect(linkUnit(text, link, "202001020000-b").insert).toBe("[a link](./202001020000-b.md)");
+    expect(linkUnit("See [[old|words]].", { level: "link", from: 4, to: 17 }, "c").insert).toBe("[words](./c.md)");
+  });
+
+  it("finds the link in a unit", () => {
+    expect(linkIn(text, b("- item"))!.href).toBe("./202001010900-a.md");
+    expect(linkIn("Go [[202001010900-a]] now", { level: "sentence", from: 0, to: 25 })!.href).toBe("./202001010900-a.md");
+    expect(linkIn(text, b("A short"))).toBeNull();
+  });
+});
+
+describe("words", () => {
+  it("d cuts a word with the space after it, or before it when punctuation follows", () => {
+    const text = "One big point.";
+    expect(cut(text, { level: "word", from: 4, to: 7 }).text).toBe("One point.");
+    expect(cut(text, { level: "word", from: 8, to: 13 }).text).toBe("One big.");
+  });
+});
+
+describe("several units", () => {
+  const text = "# A\n\nOne.\n\nTwo.\n\nThree.\n\n# B\n\nIn B.";
+  const u = new Units(text);
+  const [one, two, three] = u.blocks;
+
+  it("J moves a run of paragraphs down together", () => {
+    const e = moveRun(text, [one, two], 1)!;
+    expect(e.text).toBe("# A\n\nThree.\n\nOne.\n\nTwo.\n\n# B\n\nIn B.");
+    expect(e.text.slice(e.select!.from, e.select!.to)).toBe("One.\n\nTwo.");
+  });
+
+  it("K moves a run up together, and stops at the top of its section", () => {
+    const e = moveRun(text, [two, three], -1)!;
+    expect(e.text).toBe("# A\n\nTwo.\n\nThree.\n\nOne.\n\n# B\n\nIn B.");
+    expect(moveRun(text, [one, two], -1)).toBeNull();
+  });
+
+  it("> indents several list items, and < brings them back", () => {
+    const list = "- a\n- b\n- c";
+    const lu = new Units(list);
+    const e = indentItems(list, lu.blocks.slice(1), 1)!;
+    expect(e.text).toBe("- a\n  - b\n  - c");
+    const back = indentItems(e.text, new Units(e.text).blocks.slice(1), -1)!;
+    expect(back.text).toBe(list);
+  });
+
+  it("Space n on several sections moves them all into the note", () => {
+    const n = noteFrom(text, { level: "section", from: 0, to: text.length }, true)!;
+    expect(n.title).toBe("");
+    expect(n.body!.startsWith("# A")).toBe(true);
+  });
+});
+
+describe("moving subsections between sections", () => {
+  const text = "# A\n\nAbout A.\n\n## A1\n\nIn A1.\n\n## A2\n\nIn A2.\n\n# B\n\nAbout B.\n\n## B1\n\nIn B1.";
+  const u = new Units(text);
+  const sec = (h: string) => u.sections.find((s) => text.slice(s.from).startsWith(h))!;
+
+  it("J on a last subsection moves it into the next section, after that section's own text", () => {
+    const e = moveUnit(text, sec("## A2"), 1)!;
+    expect(e.text).toBe("# A\n\nAbout A.\n\n## A1\n\nIn A1.\n\n# B\n\nAbout B.\n\n## A2\n\nIn A2.\n\n## B1\n\nIn B1.");
+    expect(e.text.slice(e.select!.from, e.select!.to)).toBe("## A2\n\nIn A2.");
+  });
+
+  it("K on a first subsection moves it into the end of the section before its parent", () => {
+    const e = moveUnit(text, sec("## B1"), -1)!;
+    expect(e.text).toBe("# A\n\nAbout A.\n\n## A1\n\nIn A1.\n\n## A2\n\nIn A2.\n\n## B1\n\nIn B1.\n\n# B\n\nAbout B.");
+    expect(e.text.slice(e.select!.from, e.select!.to)).toBe("## B1\n\nIn B1.");
+  });
+
+  it("still swaps with a sibling when there is one, and stops at the ends", () => {
+    expect(moveUnit(text, sec("## A1"), 1)!.text).toContain("## A2\n\nIn A2.\n\n## A1\n\nIn A1.\n\n# B");
+    expect(moveUnit(text, sec("## A1"), -1)).toBeNull();
+    expect(moveUnit(text, sec("## B1"), 1)).toBeNull();
   });
 });

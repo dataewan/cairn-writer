@@ -20,7 +20,7 @@ export function mergeMatches(byTitle: Openable[], byText: ipc.SearchHit[]): Open
 }
 
 /** ⌘P: type to find a note or draft by its title or text, Enter to open. */
-export default function QuickOpen({ items, onOpen, onClose }: { items: Openable[]; onOpen: (item: Openable) => void; onClose: () => void }) {
+export default function QuickOpen({ items, onOpen, onClose, placeholder = "Find a note or draft" }: { items: Openable[]; onOpen: (item: Openable) => void; onClose: () => void; placeholder?: string }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [hits, setHits] = useState<ipc.SearchHit[]>([]);
@@ -51,7 +51,7 @@ export default function QuickOpen({ items, onOpen, onClose }: { items: Openable[
       <div className="quick-open" onMouseDown={(e) => e.stopPropagation()}>
         <input
           autoFocus
-          placeholder="Find a note or draft"
+          placeholder={placeholder}
           title="Matches titles first, then the text inside notes"
           value={query}
           onChange={(e) => {

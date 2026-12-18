@@ -13,6 +13,7 @@ import QuickOpen, { type Openable } from "./QuickOpen";
 import Resizer from "./Resizer";
 import Editor, { type EditorApi } from "./editor/Editor";
 import type { Mode } from "./editor/modal";
+import type { Unit } from "./editor/units";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
 import { follow } from "./links";
 import { linkedIds, sectionQuery, useRelated } from "./related";
@@ -66,7 +67,7 @@ export default function App() {
   const [opened, setOpened] = useState<ipc.Target | null>(stored(LAST_OPEN, null));
   const [view, setView] = useState<View | null>(() => storedView(true));
   const [quickOpen, setQuickOpen] = useState(false);
-  const [goto, setGoto] = useState<{ pos?: number; heading?: string; n: number } | null>(null);
+  const [goto, setGoto] = useState<{ pos?: number; heading?: string; unit?: Unit | null; n: number } | null>(null);
   const [history, setHistory] = useState<History>(emptyHistory);
   const historyRef = useRef(history);
   historyRef.current = history;
@@ -83,7 +84,14 @@ export default function App() {
   const captures = useCaptures();
   const [askSelected, setAskSelected] = useState<string | null>(null);
   /** The new-note prompt: ⌘N makes and opens a note, ⌘⇧N links it at the cursor (with the selection). */
-  const [newNote, setNewNote] = useState<{ mode: "link" | "open"; selection: string } | null>(null);
+  const [newNote, setNewNote] = useState<{
+    mode: "link" | "open";
+    selection: string;
+    /** From modal editing's Space n: what to suggest, and what to do once the note exists. */
+    from?: { title: string; body?: string; hint: string; done: (title: string, id: string) => void };
+  } | null>(null);
+  /** Modal editing's Space l: picking a note to link to. */
+  const [pickNote, setPickNote] = useState<((note: ipc.NoteSummary) => void) | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState<number>(stored(PANEL_WIDTH, 300));
   /** Where the Map started, while it's showing in place of the editor. */
@@ -116,12 +124,12 @@ export default function App() {
   }, [refresh]);
 
   /** Where you are now: the open file and the cursor in it. */
-  const here = (): Place | null => (opened ? { path: opened.path, note: opened.note, pos: editor.current?.cursor() ?? 0 } : null);
+  const here = (): Place | null => (opened ? { path: opened.path, note: opened.note, pos: editor.current?.cursor() ?? 0, unit: editor.current?.unit() } : null);
 
   /** Shows a place without touching the history (used by back and forward). */
   const go = (place: Place) => {
     setOpened({ path: place.path, note: place.note });
-    setGoto({ pos: place.pos, n: Date.now() });
+    setGoto({ pos: place.pos, unit: place.unit, n: Date.now() });
     store(LAST_OPEN, { path: place.path, note: place.note });
   };
 
@@ -289,6 +297,14 @@ export default function App() {
     const note = await ipc.createNote(title, body);
     setNotes(await ipc.listNotes());
     editor.current?.insert(`[${title.trim()}](./${note.id}.md)`);
+    say(`Made “${title}”`);
+  };
+
+  /** Space n in modal editing: makes the note, then the editor links it in place. */
+  const createNoteFrom = async (title: string, body?: string) => {
+    const note = await ipc.createNote(title, body);
+    setNotes(await ipc.listNotes());
+    newNote?.from?.done(title, note.id);
     say(`Made “${title}”`);
   };
 
@@ -479,7 +495,7 @@ export default function App() {
                     })
                   }
                 >
-                  {modalEditing && mode ? <span className={`mode ${mode}`}>{mode === "normal" ? "NOR" : "INS"}</span> : "Modal"}
+                  {modalEditing && mode ? <span className={`mode ${mode}`}>{mode === "normal" ? "NOR" : mode === "select" ? "SEL" : "INS"}</span> : "Modal"}
                 </button>
                 <button
                   className={grammarCheck ? "toggle on" : "toggle"}
@@ -517,13 +533,18 @@ export default function App() {
               grammarCheck={grammarCheck}
               modalEditing={modalEditing}
               onMode={setMode}
+              modalHost={{
+                newNote: (from) => setNewNote({ mode: "link", selection: "", from }),
+                pickNote: (done) => setPickNote(() => done),
+                openMap: () => keys.current.toggleMap(),
+              }}
               onFollow={(url) => followRef.current(url)}
               onShelve={(id) => {
                 shelf.add(id);
                 say(`Shelved “${notesById.get(id)?.title ?? id}”`);
               }}
               onContext={(section, doc, line) => setContext({ section, doc, line })}
-              onJump={(from, to) => opened && setHistory((h) => visit(h, { ...opened, pos: from }, { ...opened, pos: to }))}
+              onJump={(from, to, fromUnit, toUnit) => opened && setHistory((h) => visit(h, { ...opened, pos: from, unit: fromUnit }, { ...opened, pos: to, unit: toUnit }))}
               onBack={() => navigate(-1)}
               onForward={() => navigate(1)}
               api={editor}
@@ -537,7 +558,27 @@ export default function App() {
       </main>
       {toast && <div className="toast">{toast}</div>}
       {newNote !== null && (
-        <NewNote mode={newNote.mode} selection={newNote.selection} onCreate={newNote.mode === "link" ? createLinkedNote : createNote} onClose={() => setNewNote(null)} />
+        <NewNote
+          mode={newNote.mode}
+          selection={newNote.selection}
+          suggested={newNote.from}
+          onCreate={newNote.from ? createNoteFrom : newNote.mode === "link" ? createLinkedNote : createNote}
+          onClose={() => {
+            setNewNote(null);
+            editor.current?.focus();
+          }}
+        />
+      )}
+      {pickNote && (
+        <QuickOpen
+          items={openables.filter((o) => o.note)}
+          placeholder="Link to a note"
+          onOpen={(item) => item.note && pickNote(item.note)}
+          onClose={() => {
+            setPickNote(null);
+            editor.current?.focus();
+          }}
+        />
       )}
       {quickOpen && <QuickOpen items={openables} onOpen={(item) => (item.note ? openNote(item.note) : show({ path: item.path }))} onClose={() => setQuickOpen(false)} />}
     </div>
@@ -547,8 +588,8 @@ export default function App() {
 const SHORTCUTS: [string, string][] = [
   ["⌘P", "find a note or draft by title or text"],
   [`⌃⌥${MAP_KEY}`, "Map: the open note's links and similar notes (Esc to come back)"],
-  ["on the Map: ← → ↑ ↓", "round a ring; out and in between rings"],
-  ["on the Map: Enter  S  L", "centre on the note (open it if it's the centre); shelve it; link it"],
+  ["on the Map: ← → ↑ ↓ or h l k j", "round a ring; out and in between rings"],
+  ["on the Map: Enter  ⇧S  ⇧L", "centre on the note (open it if it's the centre); shelve it; link it"],
   ["⌃⌥1 … ⌃⌥6", "Drafts, Outline, Map, Ask Claude, Shelf, Capture"],
   ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
   ["⌘\\", "show or hide the side panel"],
@@ -569,4 +610,14 @@ const SHORTCUTS: [string, string][] = [
   ["⌘⇧S", "shelve the open note, or the note linked at the cursor"],
   ["drag the panel's edge", "resize it"],
   ["⌘S", "save (it also saves as you type)"],
+  ["Modal: ← → or h l", "step out of and into section, paragraph, sentence, word"],
+  ["Modal: ↑ ↓ or k j", "previous or next at the same level (gg ge: first, last)"],
+  ["Modal: v  ⇧↓ ⇧↑", "select several: v then j k to grow it (Esc stops), or Shift-arrows"],
+  ["Modal: i a o O  Esc", "type at the start, end, new paragraph after, before; back to normal"],
+  ["Modal: J K", "move the paragraph or section down or up"],
+  ["Modal: > <", "indent or outdent a list item; demote or promote a section"],
+  ["Modal: d c y p P u U", "cut, change, copy, paste after, before, undo, redo"],
+  ["Modal: Space n", "new note from this (a section keeps its heading, with a link under it)"],
+  ["Modal: Space l  gd", "link this to a note; follow the link"],
+  ["Modal: Space p s m", "peek at, or shelve, the linked note; the Map"],
 ];

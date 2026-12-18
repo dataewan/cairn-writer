@@ -14,12 +14,15 @@ import { tables } from "./tables";
 import { grammar } from "./grammar";
 import { noteLinkAtCursor, peeks, togglePeekAtCursor } from "./peek";
 import { ownSectionText } from "./structure";
-import { modal, modeOf, type Mode } from "./modal";
+import { modal, modalState, modeOf, selectRange, unitOf, type Mode, type ModalHost } from "./modal";
+import type { Unit } from "./units";
 
 /** What the suggestions panel can do to the open document. */
 export type EditorApi = {
   /** Where the cursor is, for the back/forward history. */
   cursor: () => number | null;
+  /** The unit selected in modal editing, for the back/forward history. */
+  unit: () => Unit | null;
   /** The selected text, or "" if nothing is selected. */
   selection: () => string;
   /** The note linked where the cursor is, if any. */
@@ -30,6 +33,7 @@ export type EditorApi = {
   rewriteEnd: (f: (doc: string) => string) => void;
   /** Puts the cursor at the start of a 1-based line and scrolls to it. */
   gotoLine: (line: number) => void;
+  focus: () => void;
   /** Moves the section headed at a 1-based line past `steps` sibling sections. */
   moveSection: (line: number, steps: number) => void;
 };
@@ -54,9 +58,9 @@ type Props = {
   /** Bumped whenever files change on disk. */
   diskVersion: number;
   /** Move the cursor to a position, or to the heading with this text; `n` changes to repeat a jump. */
-  goto: { pos?: number; heading?: string; n: number } | null;
+  goto: { pos?: number; heading?: string; unit?: Unit | null; n: number } | null;
   /** The cursor jumped a long way (10+ lines) in one move, e.g. a click or a search. */
-  onJump: (from: number, to: number) => void;
+  onJump: (from: number, to: number, fromUnit: Unit | null, toUnit: Unit | null) => void;
   onBack: () => void;
   onForward: () => void;
   /** Check grammar and style with Harper (spelling is always checked by macOS). */
@@ -65,6 +69,8 @@ type Props = {
   modalEditing: boolean;
   /** The current mode, or null when modal editing is off. */
   onMode: (mode: Mode | null) => void;
+  /** What modal editing's Space commands ask of the app: new notes, picking a note, the Map. */
+  modalHost: Pick<ModalHost, "newNote" | "pickNote" | "openMap">;
   /** Put a note on the shelf. */
   onShelve: (id: string) => void;
   /** Follow a link's destination; returns false if it isn't one the app can open. */
@@ -74,7 +80,7 @@ type Props = {
   api: React.RefObject<EditorApi | null>;
 };
 
-export default function Editor({ path, notes, diskVersion, goto, grammarCheck, modalEditing, onMode, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
+export default function Editor({ path, notes, diskVersion, goto, grammarCheck, modalEditing, onMode, modalHost, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // What the file held when we last read or saved it; saving checks the disk still matches.
@@ -91,7 +97,9 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
   modalOn.current = modalEditing;
   const modeRef = useRef(onMode);
   modeRef.current = onMode;
-  const modalExtension = useRef(modal((m) => modeRef.current(m)));
+  const modalHostRef = useRef<ModalHost>(null!);
+  modalHostRef.current = { ...modalHost, follow: (href) => followRef.current(href), shelve: (id) => shelveRef.current(id) };
+  const modalExtension = useRef(modal((m) => modeRef.current(m), modalHostRef));
   const followRef = useRef(onFollow);
   followRef.current = onFollow;
   const shelveRef = useRef(onShelve);
@@ -109,9 +117,16 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
   nav.current = { onJump, onBack, onForward };
 
   /** Jumps to a position, or to a heading found by its text (so it works after the section moves). */
-  const jumpTo = (target: { pos?: number; heading?: string }) => {
+  const jumpTo = (target: { pos?: number; heading?: string; unit?: Unit | null }) => {
     const v = view.current;
     if (!v) return;
+    // Back and forward in modal editing select the same unit again, at the same level.
+    const unit = target.unit;
+    if (unit && v.state.field(modalState, false) && unit.to <= v.state.doc.length) {
+      v.dispatch({ ...selectRange(v.state.doc.toString(), unit), userEvent: "select.history" });
+      v.focus();
+      return;
+    }
     if (target.heading !== undefined) {
       const text = v.state.doc.toString();
       const wanted = target.heading.trim();
@@ -201,7 +216,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
                   const from = u.startState.selection.main.head;
                   const to = u.state.selection.main.head;
                   const lines = Math.abs(u.state.doc.lineAt(to).number - u.startState.doc.lineAt(from).number);
-                  if (lines >= 10) nav.current.onJump(from, to);
+                  if (lines >= 10) nav.current.onJump(from, to, unitOf(u.startState), unitOf(u.state));
                 }
                 if (!u.docChanged) return;
                 setStatus((s) => (s === "conflict" ? s : "unsaved"));
@@ -268,6 +283,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
 
   api.current = {
     cursor: () => view.current?.state.selection.main.head ?? null,
+    unit: () => (view.current ? unitOf(view.current.state) : null),
     selection: () => {
       const s = view.current?.state;
       return s ? s.sliceDoc(s.selection.main.from, s.selection.main.to) : "";
@@ -292,6 +308,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
       v.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "start", yMargin: 40 }), userEvent: "select" });
       v.focus();
     },
+    focus: () => view.current?.focus(),
     moveSection: (line, steps) => {
       if (view.current) moveSectionSteps(view.current, line - 1, steps);
     },

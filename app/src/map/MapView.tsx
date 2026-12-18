@@ -154,7 +154,8 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
   const keys = useRef({ step, onClose, move, enter, shelve, link });
   keys.current = { step, onClose, move, enter, shelve, link };
   useEffect(() => {
-    const arrows: Record<string, Move> = { ArrowRight: "clockwise", ArrowLeft: "anticlockwise", ArrowUp: "out", ArrowDown: "in" };
+    // Arrows, or h j k l as in Vim and Helix (and in modal editing).
+    const arrows: Record<string, Move> = { ArrowRight: "clockwise", l: "clockwise", ArrowLeft: "anticlockwise", h: "anticlockwise", ArrowUp: "out", k: "out", ArrowDown: "in", j: "in" };
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.("input, textarea, .overlay")) return;
       const k = keys.current;
@@ -163,8 +164,9 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
       else if (e.metaKey && (e.key === "[" || e.key === "]")) k.step(e.key === "[" ? -1 : 1);
       else if (plain && !e.shiftKey && arrows[e.key]) k.move(arrows[e.key]);
       else if (plain && e.key === "Enter") k.enter();
-      else if (plain && e.key.toLowerCase() === "s") k.shelve();
-      else if (plain && e.key.toLowerCase() === "l") k.link();
+      // Shift-S and Shift-L, so actions that change things take a deliberate key (plain l moves).
+      else if (plain && e.key === "S") k.shelve();
+      else if (plain && e.key === "L") k.link();
       else return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -229,7 +231,7 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
           onOpen={onOpen}
           onCentre={centreTo}
           linked={selected ? linkedOut(selected) : false}
-          linkHint={atCursor ? `Link it at the cursor in “${centreName}” (L)` : `Add a link to it at the end of “${centreName}” (L)`}
+          linkHint={atCursor ? `Link it at the cursor in “${centreName}” (⇧L)` : `Add a link to it at the end of “${centreName}” (⇧L)`}
           onLink={link}
         />
       </div>
@@ -378,7 +380,7 @@ function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, lin
     return (
       <aside className="map-preview empty muted small">
         {resizer}
-        <div className="scroll" title="Or use the arrow keys: ← → round a ring, ↑ ↓ out and in">
+        <div className="scroll" title="Or use the keys: ← → (h l) round a ring, ↑ ↓ (k j) out and in">
           Click a note to read it here
         </div>
       </aside>
@@ -407,7 +409,7 @@ function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, lin
               Centre here
             </button>
           )}
-          <button onClick={() => shelf.toggle(note.id)} title={shelved ? "Take off the shelf (S)" : "Keep on the shelf (S)"}>
+          <button onClick={() => shelf.toggle(note.id)} title={shelved ? "Take off the shelf (⇧S)" : "Keep on the shelf (⇧S)"}>
             {shelved ? "Unshelve" : "Shelve"}
           </button>
         </div>

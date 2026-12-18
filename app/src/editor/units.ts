@@ -4,7 +4,8 @@
 
 import { blockAt, headingLevel, sectionFrom } from "./structure";
 
-export type Level = "section" | "block" | "sentence" | "link";
+/** Words are the smallest units; a link counts as one word, with its own level so it can be told apart. */
+export type Level = "section" | "block" | "sentence" | "word" | "link";
 
 export type Unit = { level: Level; from: number; to: number };
 
@@ -81,7 +82,38 @@ export class Units {
 
   /** A block with the list items nested in it. */
   full(block: Unit): Unit {
-    return block.level === "block" ? { ...block, to: this.fullTo.get(block.from) ?? block.to } : block;
+    if (block.level !== "block") return block;
+    // For a run of blocks, the last one's nested items count too.
+    let to = block.to;
+    for (const b of this.blocks) if (b.from >= block.from && b.from <= block.to) to = Math.max(to, this.fullTo.get(b.from) ?? b.to);
+    return { ...block, to };
+  }
+
+  /**
+   * What holds a unit, for keeping a selection of several within one parent: a word's sentence, a
+   * sentence's block, a list item's parent item (or else its section), a section's parent section.
+   */
+  container(u: Unit): Unit | null {
+    if (u.level === "block") {
+      let best: Unit | null = null;
+      for (const b of this.blocks) if (b.from < u.from && u.to <= this.full(b).to) best = b;
+      return best ?? this.sectionAround(u.from, u.to, false) ?? null;
+    }
+    return this.out(u);
+  }
+
+  /** The next (1) or previous (-1) unit at the same level in the same container, for extending a selection. */
+  sibling(u: Unit, dir: 1 | -1): Unit | null {
+    const home = this.container(u);
+    const same = (x: Unit) => {
+      const c = this.container(x);
+      return c?.from === home?.from && c?.to === home?.to;
+    };
+    const level = u.level === "link" ? "word" : u.level;
+    const list = this.all(level).filter((x) => (dir === 1 ? x.from > u.from : x.from < u.from));
+    // Past a list item's nested items, to the next item at its level.
+    const candidates = dir === 1 ? list : list.reverse();
+    return candidates.find((x) => x.level === u.level || (level === "word" && (x.level === "word" || x.level === "link")) ? same(x) : false) ?? null;
   }
 
   /** The innermost block holding `from..to`. */
@@ -112,6 +144,20 @@ export class Units {
     return out;
   }
 
+  /** A sentence's words: runs of letters and digits (with ' or - inside), with each link and `code` span counting as one. */
+  words(sentence: Unit): Unit[] {
+    const out: Unit[] = [];
+    const slice = this.text.slice(sentence.from, sentence.to);
+    for (const m of slice.matchAll(/\[\[[^\]\n]+\]\]|(?<!!)\[[^\]\n]*\]\([^)\n]*\)|`[^`\n]+`|[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)) {
+      out.push({ level: m[0].startsWith("[") ? "link" : "word", from: sentence.from + m.index, to: sentence.from + m.index + m[0].length });
+    }
+    return out;
+  }
+
+  allWords(): Unit[] {
+    return this.allSentences().flatMap((s) => this.words(s));
+  }
+
   allLinks(): Unit[] {
     return this.blocks.filter((b) => !isCode(this.text.slice(b.from, b.to))).flatMap((b) => this.links(b));
   }
@@ -124,8 +170,10 @@ export class Units {
         return this.blocks;
       case "sentence":
         return this.allSentences();
+      // Links are words too, so moving from one goes to the next word.
+      case "word":
       case "link":
-        return this.allLinks();
+        return this.allWords();
     }
   }
 
@@ -162,13 +210,9 @@ export class Units {
     return this.blocks.find((b) => b.from >= pos) ?? this.blocks[this.blocks.length - 1] ?? null;
   }
 
-  /** The unit at the same level after (1) or before (-1) `u`; a section moves among sections at its level or above. */
+  /** The unit at the same level after (1) or before (-1) `u`. Sections go through every heading in order, as in the outline. */
   step(u: Unit, dir: 1 | -1): Unit | null {
-    let list = this.all(u.level);
-    if (u.level === "section") {
-      const depth = this.section(u.from)?.depth ?? 1;
-      list = this.sections.filter((s) => s.depth <= depth);
-    }
+    const list = this.all(u.level);
     if (dir === 1) return list.find((x) => x.from > u.from) ?? null;
     return [...list].reverse().find((x) => x.from < u.from) ?? null;
   }
@@ -176,6 +220,7 @@ export class Units {
   /** The unit holding `u`, one level up. */
   out(u: Unit): Unit | null {
     switch (u.level) {
+      case "word":
       case "link":
         return this.allSentences().find((s) => s.from <= u.from && u.to <= s.to) ?? this.blockAround(u.from, u.to) ?? null;
       case "sentence":
@@ -187,7 +232,7 @@ export class Units {
     }
   }
 
-  /** The first unit inside `u`, one level down: a section's first paragraph (or first subsection), a block's first sentence, a sentence's first link. */
+  /** The first unit inside `u`, one level down: a section's first paragraph (or first subsection), a block's first sentence, a sentence's first word. */
   into(u: Unit): Unit | null {
     switch (u.level) {
       case "section": {
@@ -200,7 +245,8 @@ export class Units {
       case "block":
         return this.sentences(u)[0] ?? null;
       case "sentence":
-        return this.links(u)[0] ?? null;
+        return this.words(u)[0] ?? null;
+      case "word":
       case "link":
         return null;
     }

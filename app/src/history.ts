@@ -1,6 +1,9 @@
 // Back/forward history of places you've been: a file and a cursor position, like a browser's.
 
-export type Place = { path: string; note?: string; pos: number };
+import type { Unit } from "./editor/units";
+
+/** A file, a cursor position, and in modal editing the unit that was selected there. */
+export type Place = { path: string; note?: string; pos: number; unit?: Unit | null };
 export type History = { entries: Place[]; index: number };
 
 const LIMIT = 100;

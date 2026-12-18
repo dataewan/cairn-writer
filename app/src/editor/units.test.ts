@@ -66,14 +66,31 @@ describe("units", () => {
 });
 
 describe("stepping in and out", () => {
-  it("goes from a section to its first paragraph, then sentence, then link", () => {
+  it("goes from a section to its first paragraph, then sentence, then word", () => {
     const p = u.into(section("# Essay"));
     expect(text(p)).toMatch(/^First point/);
     const s = u.into(p!);
     expect(text(s)).toBe("First point.");
-    expect(u.into(s!)).toBeNull();
-    const linked = u.step(s!, 1)!;
-    expect(text(u.into(linked))).toBe("[a note](./202001010900-a.md)");
+    const w = u.into(s!);
+    expect(text(w)).toBe("First");
+    expect(u.into(w!)).toBeNull();
+  });
+
+  it("counts a link as one word", () => {
+    const linked = u.sentences(block("First point"))[1];
+    expect(u.words(linked).map((w) => [text(w), w.level])).toEqual([
+      ["It", "word"],
+      ["links", "word"],
+      ["to", "word"],
+      ["[a note](./202001010900-a.md)", "link"],
+      ["and", "word"],
+      ["[[b]]", "link"],
+    ]);
+  });
+
+  it("keeps hyphens and apostrophes inside words", () => {
+    const d = new Units("It’s a well-known idea.");
+    expect(d.words(d.allSentences()[0]).map((w) => d.text.slice(w.from, w.to))).toEqual(["It’s", "a", "well-known", "idea"]);
   });
 
   it("goes into a subsection when a section has no paragraphs of its own", () => {
@@ -99,18 +116,22 @@ describe("stepping up and down", () => {
     expect(text(u.step(block("Intro"), -1))).toBeNull();
   });
 
-  it("moves through sentences and links across paragraphs", () => {
+  it("moves through sentences and words across paragraphs", () => {
     const last = u.sentences(block("First point"))[2];
     expect(text(u.step(last, 1))).toBe("one item.");
-    const firstLink = u.links(block("First point"))[1];
-    expect(text(u.step(firstLink, 1))).toBe("[link item](./x.md)");
+    const lastLink = u.links(block("First point"))[1];
+    expect(text(u.step(lastLink, 1))).toBe("Done");
+    expect(text(u.out(lastLink))).toMatch(/^It links/);
   });
 
-  it("moves sections among those at the same level or above", () => {
+  it("moves through every heading in order, as in the outline", () => {
     expect(u.step(section("## Part A"), 1)!.from).toBe(section("## Part B").from);
     expect(u.step(section("## Part B"), 1)!.from).toBe(section("# Next").from);
-    expect(u.step(section("# Essay"), 1)!.from).toBe(section("# Next").from);
-    expect(u.step(section("# Next"), -1)!.from).toBe(section("# Essay").from);
+    expect(u.step(section("# Essay"), 1)!.from).toBe(section("## Part A").from);
+    expect(u.step(section("# Next"), -1)!.from).toBe(section("## Part B").from);
+    expect(u.step(section("## Part B"), -1)!.from).toBe(section("## Part A").from);
+    // From a first subsection, up to its parent.
+    expect(u.step(section("## Part A"), -1)!.from).toBe(section("# Essay").from);
   });
 
   it("starts on the paragraph at the cursor", () => {
@@ -135,5 +156,34 @@ describe("nested list items", () => {
   it("give a parent only its own sentences", () => {
     expect(n.sentences(n.blocks[0]).map(t)).toEqual(["one.", "More."]);
     expect(n.allSentences().map(t)).toEqual(["one.", "More.", "one a", "one b", "two"]);
+  });
+});
+
+describe("siblings, for selecting several", () => {
+  const d = "# A\n\nOne. Two. Three.\n\nNext para.\n\n- item\n  - nested\n- item two\n\n## Sub\n\nIn sub.\n\n# B";
+  const n = new Units(d);
+  const t = (x: Unit | null) => (x ? d.slice(x.from, x.to) : null);
+  const para = n.blocks[0];
+
+  it("words and sentences stay within their sentence and paragraph", () => {
+    const [one, two, three] = n.sentences(para);
+    expect(t(n.sibling(one, 1))).toBe(t(two));
+    expect(n.sibling(three, 1)).toBeNull();
+    const words = n.words(one);
+    expect(n.sibling(words[words.length - 1], 1)).toBeNull();
+  });
+
+  it("paragraphs stay within their section, skipping a list item's nested items", () => {
+    expect(t(n.sibling(para, 1))).toBe("Next para.");
+    const item = n.blocks.find((b) => t(b) === "- item")!;
+    expect(t(n.sibling(item, 1))).toBe("- item two");
+    expect(n.sibling(n.blocks.find((b) => t(b) === "  - nested")!, 1)).toBeNull();
+    expect(n.sibling(n.blocks.find((b) => t(b) === "- item two")!, 1)).toBeNull();
+  });
+
+  it("sections stay within their parent", () => {
+    const sub = n.sections.find((s) => d.slice(s.from).startsWith("## Sub"))!;
+    expect(n.sibling(sub, 1)).toBeNull();
+    expect(t(n.sibling(n.sections[0], 1))).toBe("# B");
   });
 });

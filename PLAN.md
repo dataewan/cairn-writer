@@ -232,13 +232,13 @@ The Map takes over the editor area for a while, because a picture needs room. Th
 
 | Goal | On the Map |
 |---|---|
-| a) connect | Select a dashed note and press *Link* (or L). The line turns solid. Centred on the draft you were editing, the link goes in at the editor's cursor; centred on a note, it's added to the end of that note as a list item (`- [title](./id.md)`), so links added this way collect together. |
+| a) connect | Select a dashed note and press *Link* (or Shift-L). The line turns solid. Centred on the draft you were editing, the link goes in at the editor's cursor; centred on a note, it's added to the end of that note as a list item (`- [title](./id.md)`), so links added this way collect together. |
 | b) find | Click a note to preview it; *Centre here* (or double-click) makes it the centre. A trail of centres shows at the bottom, with ← → to go back and forward. |
 | c) read and edit | The preview on the right shows the selected note's text. *Open* edits it. |
 
 *Shelve* works as on note cards, so finds can be kept for later.
 
-Keys: ← → go round a ring, ↑ steps out (centre → inner → the nearest similar note) and ↓ steps in. Enter centres on the selected note, or opens it if it's the centre already. S shelves it, and L links it.
+Keys: ← → (or h l) go round a ring, ↑ (or k) steps out (centre → inner → the nearest similar note) and ↓ (or j) steps in. Enter centres on the selected note, or opens it if it's the centre already. Shift-S shelves it, and Shift-L links it.
 
 ### What goes
 
@@ -275,18 +275,22 @@ A normal mode for restructuring writing, alongside the usual typing. Like [Helix
 
 ### Normal mode
 
-Helix's idea (select, then act) adapted for prose: instead of characters, words and lines, normal mode moves through the structure of the writing. Word-level editing is left to insert mode.
+Helix's idea (select, then act) adapted for prose: instead of characters, words and lines, normal mode moves through the structure of the writing. Character-level editing is left to insert mode.
 
 **Moving between units**
 
-Normal mode always has one unit selected, highlighted, with a bar down the side of the section it's in. Units form a hierarchy: **section → paragraph (or list item, table, code block) → sentence → link**. Every list item is a unit, including nested ones; a parent item holds its nested items, so moving or cutting it takes them along.
+Normal mode always has one unit selected, highlighted, with a bar down the side of the section it's in. A selected section highlights just its heading; the bar shows how far it runs. Units form a hierarchy: **section → paragraph (or list item, table, code block) → sentence → word**. A link counts as one word (outlined, so it stands out), as does a `code` span; hyphens and apostrophes stay inside words. Every list item is a unit, including nested ones; a parent item holds its nested items, so moving or cutting it takes them along.
 
 | Key | Does |
 |---|---|
 | ← → (or h l) | step out to the unit holding this one, or in to the first unit inside it. A section's first unit is its first paragraph, or its first subsection if it has no text of its own |
-| ↑ ↓ (or k j) | the previous or next unit at the same level, across paragraphs and sections. A section moves among sections at its level or above |
+| ↑ ↓ (or k j) | the previous or next unit at the same level, across paragraphs and sections. Sections step through every heading in order, as in the outline, parents included |
 | gg ge | the first or last unit at this level |
+| v | extend mode (SEL in the header): j k (or ↓ ↑) grow or shrink the selection by the next or previous unit at the same level. v or Esc stops extending and keeps the selection; Esc again goes back to one unit |
+| ⇧↓ ⇧↑ | extend the selection by one unit, without extend mode |
 | click | goes to insert mode where you clicked |
+
+A selection of several units stays within one parent: words within their sentence, sentences within their paragraph, paragraphs and list items within their section (or parent item), sections within their parent section. Every action below works on the whole selection: J K move the run together, > < indent all the list items or shift all the sections, d c y take it all, Space n makes one note of it, Space l links all the words.
 
 Sentences end at . ! ? or … before a space, not inside brackets or links, so abbreviations like "e.g." split a sentence; good enough to start with.
 
@@ -294,7 +298,7 @@ Sentences end at . ! ? or … before a space, not inside brackets or links, so a
 
 | Key | Does |
 |---|---|
-| J K | move the selected paragraph or section down or up past its sibling, keeping it selected (as ⌥↓ ⌥↑) |
+| J K | move the selected paragraph or section down or up past its sibling, keeping it selected (as ⌥↓ ⌥↑). A section with no sibling that way moves out of its parent: J on a last subsection makes it the first subsection of the next section (after that section's own text), K on a first subsection makes it the last subsection of the section before its parent. It keeps its heading level |
 | < > | in a list, outdent or indent the item (with its nested items): > nests it under the item above, < moves it out to its parent's level. Elsewhere, promote or demote the section: every heading in it goes up or down a level |
 | d | cut, with the blank lines or space that separated it, so no gap is left |
 | c | cut just the unit's text and type in its place |
@@ -306,12 +310,12 @@ Sentences end at . ! ? or … before a space, not inside brackets or links, so a
 
 | Keys | Does |
 |---|---|
-| Space n | **new note from the selection**: the selection moves into a new note and a link takes its place. For a section, its heading is the suggested title and the body is the rest of the section. The title can be edited first, as with ⌘⇧N |
-| Space l | **link the selection**: pick a note (as with ⌘K), and the selected words become the link text, `[selected words](./id.md)` |
-| Space p | peek at the note linked under the cursor (as ⌘⇧E) |
-| Space s | shelve the note linked under the cursor (as ⌘⇧S) |
+| Space n | **new note from the selected unit**, with the title editable first, as with ⌘⇧N. A section keeps its heading: its heading is the title, its text moves into the note, and a link to the note goes under the heading. A short paragraph or sentence becomes the title and is replaced by the link; a longer one moves into the note and a link takes its place |
+| Space l | **link the selected unit**: pick a note, and the unit's words become the link text, `[words](./id.md)`. On a section, its heading's words; on a link, it points the link at the chosen note instead |
+| Space p | peek at the selected link, or the first link in the selected unit (as ⌘⇧E) |
+| Space s | shelve that linked note (as ⌘⇧S) |
 | Space m | open the Map |
-| gd | follow the link under the cursor (Helix's "go to definition") |
+| gd | follow that link (Helix's "go to definition") |
 
 ### How it's built
 
@@ -320,7 +324,7 @@ Sentences end at . ! ? or … before a space, not inside brackets or links, so a
 - The hierarchy is `units.ts`: pure functions over the text, built on `blockAt` and `sectionFrom` in `structure.ts`, and tested. Moving reuses `moveBlock` and `moveSection`.
 - Space n reuses the ⌘⇧N new-note prompt; Space l reuses the ⌘K note search.
 
-### Steps (each one tried before the next)
+### Steps (each one tried before the next; all done)
 
 1. The toggle, normal and insert modes, the mode indicator, moving between units (← → ↑ ↓, h j k l, gg ge), the highlight, and i a o O, Esc.
 2. Acting on the selected unit: J K, < >, d c y p P, u U.
@@ -328,5 +332,4 @@ Sentences end at . ! ? or … before a space, not inside brackets or links, so a
 
 ### Open questions
 
-- **What Space n leaves behind for a section.** Proposed: the section is replaced by a single line linking the new note, `[Heading](./id.md)`, at the same place. The alternative is to keep the heading and put the link under it.
 - **Later, if it earns its place:** selecting several units at once, moving sentences, and `.` to repeat.

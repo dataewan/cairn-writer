@@ -33,13 +33,15 @@ type Props = {
   /** "link" (⌘⇧N): link the note where the cursor is. "open" (⌘N): just make it and open it. */
   mode: "link" | "open";
   selection: string;
+  /** A suggested title and body, and what will happen, instead of working them out from the selection. */
+  suggested?: { title: string; body?: string; hint: string };
   onCreate: (title: string, body?: string) => Promise<void>;
   onClose: () => void;
 };
 
 /** Names a new note, showing the filename it will get. */
-export default function NewNote({ mode, selection, onCreate, onClose }: Props) {
-  const initial = splitSelection(selection);
+export default function NewNote({ mode, selection, suggested, onCreate, onClose }: Props) {
+  const initial = suggested ?? splitSelection(selection);
   const [title, setTitle] = useState(initial.title);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,7 +61,9 @@ export default function NewNote({ mode, selection, onCreate, onClose }: Props) {
       <form className="quick-open new-note" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <input autoFocus placeholder="New note title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onClose()} />
         <p className="muted small filename-preview">{slugify(title) ? noteFilename(title) : "Type a title"}</p>
-        {mode === "link" && <p className="muted small">{initial.body ? "The selected text moves into the note and is replaced by a link." : "A link to it goes where the cursor is."}</p>}
+        {mode === "link" && (
+          <p className="muted small">{suggested?.hint ?? (initial.body ? "The selected text moves into the note and is replaced by a link." : "A link to it goes where the cursor is.")}</p>
+        )}
         {error && <p className="error small">{error}</p>}
       </form>
     </div>

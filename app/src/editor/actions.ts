@@ -2,7 +2,7 @@
 // it, paste beside it. Pure functions over the text, returning the new text and where the unit
 // ends up, so they're easy to test; modal.ts applies them to the editor.
 
-import { blockAt, headingLevel, moveBlock, moveSection } from "./structure";
+import { blockAt, headingLevel, moveBlock, moveSection, moveSectionAcross } from "./structure";
 import { Units, type Level, type Unit } from "./units";
 
 /** Text in the register, and the level it was cut from, which decides how it pastes. */
@@ -23,7 +23,7 @@ function lineStart(lines: string[], n: number): number {
 /** The unit of `level` that starts at `pos` (or holds it), in `text`. */
 export function unitAt(text: string, level: Level, pos: number): Unit | null {
   const units = new Units(text);
-  const list = level === "section" ? units.sections : level === "block" ? units.blocks : level === "sentence" ? units.allSentences() : units.allLinks();
+  const list = level === "section" ? units.sections : level === "block" ? units.blocks : level === "sentence" ? units.allSentences() : units.allWords();
   // The innermost one, for list items nested in each other.
   return list.find((u) => u.from === pos) ?? [...list].reverse().find((u) => u.from <= pos && pos < u.to) ?? units.at(pos);
 }
@@ -33,7 +33,8 @@ export function moveUnit(text: string, unit: Unit, dir: 1 | -1): Edit | null {
   if (unit.level !== "block" && unit.level !== "section") return null;
   const lines = text.split("\n");
   const at = lineAt(text, unit.from);
-  const move = unit.level === "section" ? moveSection(lines, at, dir) : moveBlock(lines, at, dir);
+  // A section with no sibling that way moves out of its parent into the next or previous section.
+  const move = unit.level === "section" ? (moveSection(lines, at, dir) ?? moveSectionAcross(lines, at, dir)) : moveBlock(lines, at, dir);
   if (!move) return null;
   const next = move.lines.join("\n");
   return { text: next, select: unitAt(next, unit.level, lineStart(move.lines, move.moved.start)) };
@@ -67,8 +68,8 @@ export function cutRange(text: string, unit: Unit): { from: number; to: number }
   const space = /[ \t]/;
   let to = unit.to;
   while (to < text.length && space.test(text[to])) to++;
-  if (to === text.length || (!big && text[to] === "\n")) {
-    // The last one: take the space before it instead.
+  // The last one, or one followed by punctuation ("point." cutting "point"): take the space before it instead.
+  if (to === text.length || text[to] === "\n" || to === unit.to) {
     to = unit.to;
     let from = unit.from;
     while (from > 0 && space.test(text[from - 1])) from--;
@@ -110,7 +111,7 @@ export function cut(text: string, unit: Unit): Edit {
 export function paste(text: string, unit: Unit, reg: Register, where: 1 | -1, units = new Units(text)): Edit {
   const big = reg.level === "block" || reg.level === "section";
   let target = unit;
-  if (big) while (target.level === "sentence" || target.level === "link") target = units.out(target) ?? { ...target, level: "block" };
+  if (big) while (target.level === "sentence" || target.level === "word" || target.level === "link") target = units.out(target) ?? { ...target, level: "block" };
   // After a list item's nested items, not between it and them.
   if (big && where === 1) target = units.full(target);
   const body = reg.text.replace(/^\n+|\s+$/g, "");
@@ -126,6 +127,52 @@ export function paste(text: string, unit: Unit, reg: Register, where: 1 | -1, un
 }
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+/;
+
+/**
+ * J and K on several paragraphs or sections: moves the run past its neighbour, by moving the
+ * neighbour past each of them in turn. `run` is the selected units, in order, all siblings.
+ */
+export function moveRun(text: string, run: Unit[], dir: 1 | -1): Edit | null {
+  if (run.length === 1) return moveUnit(text, run[0], dir);
+  const level = run[0].level;
+  if (level !== "block" && level !== "section") return null;
+  const units = new Units(text);
+  const neighbour = units.sibling(dir === 1 ? run[run.length - 1] : run[0], dir);
+  if (!neighbour) return null;
+  let lines = text.split("\n");
+  let at = lineAt(text, neighbour.from);
+  for (let i = 0; i < run.length; i++) {
+    const move = level === "section" ? moveSection(lines, at, dir === 1 ? -1 : 1) : moveBlock(lines, at, dir === 1 ? -1 : 1);
+    if (!move) return null;
+    lines = move.lines;
+    at = move.moved.start;
+  }
+  const next = lines.join("\n");
+  // Find the run again: its text is unchanged, so look for it nearest where it was.
+  const first = run[0];
+  const body = text.slice(first.from, units.full(run[run.length - 1]).to);
+  let best = -1;
+  for (let i = next.indexOf(body); i >= 0; i = next.indexOf(body, i + 1)) if (best < 0 || Math.abs(i - first.from) < Math.abs(best - first.from)) best = i;
+  return { text: next, select: best < 0 ? null : { level, from: best, to: best + (run[run.length - 1].to - first.from) } };
+}
+
+/** > and < on several list items: indents or outdents each, top to bottom; null if the first can't go. */
+export function indentItems(text: string, items: Unit[], by: 1 | -1): Edit | null {
+  const starts = items.map((u) => lineAt(text, u.from));
+  let next = text;
+  for (let i = 0; i < starts.length; i++) {
+    const edit = indentItem(next, lineStart(next.split("\n"), starts[i]), by, "block");
+    if (!edit) {
+      if (i === 0) return null;
+      continue;
+    }
+    next = edit.text;
+  }
+  const lines = next.split("\n");
+  const from = lineStart(lines, starts[0]);
+  const lastItem = unitAt(next, "block", lineStart(lines, starts[starts.length - 1]));
+  return { text: next, select: { level: "block", from, to: lastItem?.to ?? from } };
+}
 
 /**
  * > and < in a list: nests the list item holding `pos` (with its own nested items) under the
@@ -178,4 +225,77 @@ export function indentItem(text: string, pos: number, by: 1 | -1, level: Level):
   let moved = pos;
   for (let i = block.start; i <= at; i++) moved += changed[i].length - lines[i].length;
   return { text: next, select: unitAt(next, level, level === "block" ? lineStart(changed, block.start) : Math.max(lineStart(changed, at), moved)) };
+}
+
+/** Where a unit's words start: after a list marker or a heading's #s. */
+function contentStart(text: string, unit: Unit): number {
+  const m = /^(\s*([-*+]|\d+[.)])\s+|#{1,6}\s+)/.exec(text.slice(unit.from, unit.to));
+  return unit.from + (m ? m[0].length : 0);
+}
+
+/** Text this short (and on one line) suggests a title; longer text becomes the note's body. */
+const TITLE_CHARS = 60;
+
+export type NewNoteFrom = {
+  /** The suggested title ("" to type one). */
+  title: string;
+  /** What goes in the note, if anything. */
+  body?: string;
+  /** The text to replace with the link (empty to add it there). */
+  from: number;
+  to: number;
+  /** What goes before the link: a section keeps its heading, with the link under it. */
+  before: string;
+};
+
+/**
+ * Space n: what a new note made from a unit holds, and where the link to it goes. A section's
+ * heading is the title and its text moves into the note, leaving the heading with a link under it;
+ * a short paragraph or sentence is the title and becomes the link; a longer one moves into the note.
+ */
+export function noteFrom(text: string, unit: Unit, several = false): NewNoteFrom | null {
+  if (unit.level === "link" && !several) return null;
+  // Several sections all move into the note, headings and all.
+  if (several && unit.level === "section") return { title: "", body: text.slice(unit.from, unit.to).trim(), from: unit.from, to: unit.to, before: "" };
+  if (unit.level === "section") {
+    const lineEnd = text.indexOf("\n", unit.from);
+    const headingEnd = lineEnd < 0 || lineEnd > unit.to ? unit.to : lineEnd;
+    const title = text.slice(contentStart(text, unit), headingEnd).replace(/\s#+\s*$/, "").trim();
+    const body = text.slice(headingEnd, unit.to).trim();
+    return { title, body: body || undefined, from: headingEnd, to: unit.to, before: "\n\n" };
+  }
+  const from = contentStart(text, unit);
+  const words = text.slice(from, unit.to).trim();
+  if (words.length <= TITLE_CHARS && !words.includes("\n")) return { title: words, from, to: unit.to, before: "" };
+  return { title: "", body: words, from, to: unit.to, before: "" };
+}
+
+/** Space l: the change that links a unit's words to a note (or points a link at it instead). */
+export function linkUnit(text: string, unit: Unit, id: string): { from: number; to: number; insert: string } {
+  const target = `(./${id}.md)`;
+  if (unit.level === "link") {
+    const own = text.slice(unit.from, unit.to);
+    const wiki = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(own);
+    const words = wiki ? (wiki[2] ?? wiki[1]) : own.slice(1, own.indexOf("]("));
+    return { from: unit.from, to: unit.to, insert: `[${words}]${target}` };
+  }
+  let from = contentStart(text, unit);
+  let to = unit.to;
+  // A section links its heading's words.
+  if (unit.level === "section") {
+    const lineEnd = text.indexOf("\n", unit.from);
+    to = lineEnd < 0 || lineEnd > unit.to ? unit.to : lineEnd;
+  }
+  while (to > from && /\s/.test(text[to - 1])) to--;
+  while (from < to && /\s/.test(text[from])) from++;
+  return { from, to, insert: `[${text.slice(from, to)}]${target}` };
+}
+
+/** gd, Space p and Space s: the link a unit is, or the first link in it. */
+export function linkIn(text: string, unit: Unit): { from: number; to: number; href: string } | null {
+  const slice = text.slice(unit.from, unit.to);
+  const m = /\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]|(?<!!)\[[^\]\n]*\]\(([^)\n]*)\)/.exec(slice);
+  if (!m) return null;
+  const href = m[1] !== undefined ? `./${m[1].trim()}.md` : m[2].trim();
+  return { from: unit.from + m.index, to: unit.from + m.index + m[0].length, href };
 }

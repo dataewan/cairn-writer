@@ -173,6 +173,51 @@ export function moveSection(lines: string[], at: number, dir: -1 | 1): Move | nu
   return { lines: result, from: section, moved: { start: prev.start, end: prev.start + (section.end - section.start) } };
 }
 
+/**
+ * Moves the section around line `at` out of its parent, when it has no sibling to pass that way:
+ * down (1) into the next section, as its first subsection (after that section's own text), or up
+ * (-1) into the section before its parent, as its last subsection. It keeps its heading level.
+ */
+export function moveSectionAcross(lines: string[], at: number, dir: -1 | 1): Move | null {
+  const code = fenced(lines);
+  const section = sectionAt(lines, at);
+  if (!section) return null;
+  const level = headingLevel(lines[section.start]);
+  const isHeading = (i: number) => headingLevel(lines[i]) > 0 && !code[i];
+  const body = lines.slice(section.start, section.end);
+  while (body.length > 1 && blank(body[body.length - 1])) body.pop();
+
+  let dest: number;
+  if (dir > 0) {
+    // The section ends where a heading above its level starts: go in under that heading's own text.
+    if (section.end >= lines.length || !isHeading(section.end) || headingLevel(lines[section.end]) >= level) return null;
+    dest = section.end + 1;
+    while (dest < lines.length && !isHeading(dest)) dest++;
+  } else {
+    // The heading just above is the parent's: go in at the end of whatever section comes before it.
+    let parent = section.start - 1;
+    while (parent >= 0 && !isHeading(parent)) parent--;
+    if (parent < 0 || headingLevel(lines[parent]) >= level) return null;
+    let before = parent - 1;
+    while (before >= 0 && !isHeading(before)) before--;
+    if (before < 0) return null;
+    dest = parent;
+  }
+
+  // Lines without the section, then the section put back in at `dest` with a blank line either side.
+  const rest = [...lines.slice(0, section.start), ...lines.slice(section.end)];
+  let at2 = dest > section.start ? dest - (section.end - section.start) : dest;
+  const head = rest.slice(0, at2);
+  const tail = rest.slice(at2);
+  while (head.length && blank(head[head.length - 1])) head.pop();
+  while (tail.length && blank(tail[0])) tail.shift();
+  const out = [...head, ...(head.length ? [""] : []), ...body, ...(tail.length ? ["", ...tail] : [])];
+  // Don't leave blank lines at the end that weren't there before.
+  if (!blank(lines[lines.length - 1] ?? "")) while (out.length > 1 && blank(out[out.length - 1])) out.pop();
+  at2 = head.length + (head.length ? 1 : 0);
+  return { lines: out, from: section, moved: { start: at2, end: at2 + body.length } };
+}
+
 /** A section moved above another needs a blank line before the next heading. */
 function ensureGap(section: string[]): string[] {
   return section.length && !blank(section[section.length - 1]) ? [...section, ""] : section;
