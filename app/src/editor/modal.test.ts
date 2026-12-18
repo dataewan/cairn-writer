@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { EditorState } from "@codemirror/state";
-import { enterInsert, enterNormal, modalState, modeOf, select, unitOf, unitsOf } from "./modal";
+import { EditorState, type TransactionSpec } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { enterInsert, enterNormal, handleKey, modal, modalState, modeOf, repeatEdit, type ModalHost, select, shiftEdit, unitOf, unitsOf } from "./modal";
+import { moveRun } from "./actions";
+import { Units } from "./units";
 
 const doc = "# Title\n\nFirst para. Second sentence.\n\nNext para.";
 const at = (pos: number) => EditorState.create({ doc, selection: { anchor: pos }, extensions: [modalState] });
@@ -54,5 +57,74 @@ describe("insert mode", () => {
     expect(modeOf(back)).toBe("normal");
     const unit = unitOf(back)!;
     expect(doc.slice(unit.from, unit.to)).toBe("Next para.");
+  });
+});
+
+describe("counts", () => {
+  const text = "# A\n\nOne.\n\nTwo.\n\nThree.\n\nFour.";
+  const u = new Units(text);
+  const one = u.blocks[0];
+
+  it("5J moves a paragraph as far as it can go, as one edit", () => {
+    const e = repeatEdit(text, [one], (t, run) => moveRun(t, run, 1), 2)!;
+    expect(e.text).toBe("# A\n\nTwo.\n\nThree.\n\nOne.\n\nFour.");
+    expect(repeatEdit(text, [one], (t, run) => moveRun(t, run, 1), 5)!.text).toBe("# A\n\nTwo.\n\nThree.\n\nFour.\n\nOne.");
+    // Up past the heading (as ⌥↑ does), then it stops at the top.
+    expect(repeatEdit(text, [one], (t, run) => moveRun(t, run, -1), 3)!.text).toBe("One.\n\n# A\n\nTwo.\n\nThree.\n\nFour.");
+  });
+
+  it("2> indents a list item twice when it can, and keeps it selected", () => {
+    const list = "- a\n  - b\n- c";
+    const c = new Units(list).blocks[2];
+    const e = repeatEdit(list, [c], (t, run) => shiftEdit(t, run, 1), 2)!;
+    expect(e.text).toBe("- a\n  - b\n    - c");
+    expect(e.text.slice(e.select!.from, e.select!.to)).toBe("    - c");
+  });
+
+  it("3> on a section demotes its headings three times", () => {
+    const e = repeatEdit("# A\n\n## B", [new Units("# A\n\n## B").sections[0]], (t, run) => shiftEdit(t, run, 1), 3)!;
+    expect(e.text).toBe("#### A\n\n##### B");
+  });
+});
+
+describe("keys, through the whole extension", () => {
+  const text = "# A\n\nText.\n\n## A1\n\nx\n\n## A2\n\ny\n\n# B\n\nz\n\n# C\n\nw";
+  const start = () => {
+    // A stand-in for the editor: the commands only use its state and dispatch.
+    const view = { state: EditorState.create({ doc: text, selection: { anchor: 5 }, extensions: [modal(() => {}, { current: {} as ModalHost })] }) } as unknown as EditorView & { state: EditorState };
+    view.dispatch = ((...specs: TransactionSpec[]) => ((view as { state: EditorState }).state = view.state.update(...specs).state)) as unknown as EditorView["dispatch"];
+    const press = (...keys: string[]) => {
+      for (const k of keys) handleKey(view, { key: k.replace(/^S-/, ""), shiftKey: k.startsWith("S-"), metaKey: false, ctrlKey: false, altKey: false } as KeyboardEvent);
+    };
+    return { view, press, selected: () => { const u = unitOf(view.state)!; return text.slice(u.from, u.to); } };
+  };
+  const barLines = (state: EditorState) => {
+    const lines = new Set<number>();
+    for (const set of state.facet(EditorView.decorations)) if (typeof set !== "function") set.between(0, text.length, (from, _to, d) => { if (d.spec.class === "cm-unit-section") lines.add(state.doc.lineAt(from).number); });
+    return lines;
+  };
+
+  it("v then j selects the next whole section, past the first one's subsections, with the bar down both", () => {
+    const { view, press, selected } = start();
+    press("h", "v", "j");
+    expect(selected()).toBe("# A\n\nText.\n\n## A1\n\nx\n\n## A2\n\ny\n\n# B\n\nz");
+    expect(barLines(view.state).has(view.state.doc.lineAt(text.indexOf("z")).number)).toBe(true);
+    press("j", "k");
+    expect(selected().endsWith("# B\n\nz")).toBe(true);
+  });
+
+  it("Shift-↓ extends without extend mode, and Esc goes back to one section", () => {
+    const { press, selected } = start();
+    press("h", "S-ArrowDown", "S-ArrowDown");
+    expect(selected().endsWith("# C\n\nw")).toBe(true);
+    press("Escape");
+    expect(selected()).toBe("# C\n\nw");
+  });
+
+  it("a count repeats a move", () => {
+    const { press, selected } = start();
+    // j goes through every heading: # A, then ## A1, then three on is # C.
+    press("h", "j", "3", "j");
+    expect(selected()).toBe("# C\n\nw");
   });
 });

@@ -264,3 +264,11 @@ describe("Space h: the heading list", () => {
     expect(headingItems(text).map((h) => `${h.depth}${h.title}@${h.from}`)).toEqual(["1A@0", "2A1@12", "1B@22"]);
   });
 });
+
+describe("a selection across parents", () => {
+  it("J and K leave a run that isn't all siblings where it is", () => {
+    const text = "# A\n\nOne.\n\n# B\n\nTwo.\n\nThree.";
+    const u = new Units(text);
+    expect(moveRun(text, [u.blocks[0], u.blocks[1]], 1)).toBeNull();
+  });
+});

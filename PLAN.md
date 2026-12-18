@@ -290,7 +290,7 @@ Normal mode always has one unit selected, highlighted, with a bar down the side 
 | ⇧↓ ⇧↑ | extend the selection by one unit, without extend mode |
 | click | goes to insert mode where you clicked |
 
-A selection of several units stays within one parent: words within their sentence, sentences within their paragraph, paragraphs and list items within their section (or parent item), sections within their parent section. Every action below works on the whole selection: J K move the run together, > < indent all the list items or shift all the sections, d c y take it all, Space n makes one note of it, Space l links all the words.
+A selection of several units grows the way j and k move, at the same level and across parents: sentences run on into the next paragraph, paragraphs into the next section. A section grows past its own subsections (they're already in it) to the next section, at any level; up, to the nearest section at its level or above. Each selected section's heading is highlighted, and the bar runs down all of them (for smaller units, down the sections they're in). Every action below works on the whole selection: d c y take everything from its first unit to its last (headings in between too), > < indent all the list items or shift all the sections, Space n makes one note of it, Space l links all the words. J K move a selection only when it's all siblings (paragraphs in one section, sections under one parent); one that spans parents stays put.
 
 Sentences end at . ! ? or … before a space, not inside brackets or links, so abbreviations like "e.g." split a sentence; good enough to start with.
 
@@ -353,7 +353,7 @@ A number before a key repeats it: `3j` steps down three units, `5J` moves the se
 2. Acting on the selected unit: J K, < >, d c y p P, u U. *Done.*
 3. Links and notes: Space n, Space l, gd, Space p, Space s, Space m. Add the modal keys to *Shortcuts*. *Done*, along with selecting several (v, ⇧↓ ⇧↑).
 4. Space h, to go to a heading. *Done.* (Space t, to move the selection under a heading, was tried and dropped: J K and d p do the job.)
-5. Counts.
+5. Counts. *Done.* A counted J K or > < is one change, so u undoes it all; it goes as far as it can and stops there.
 6. Surround: ms and md, starting with md to unlink.
 
 ### Open questions

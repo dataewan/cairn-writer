@@ -145,6 +145,8 @@ export function moveRun(text: string, run: Unit[], dir: 1 | -1): Edit | null {
   const level = run[0].level;
   if (level !== "block" && level !== "section") return null;
   const units = new Units(text);
+  // Only a run of siblings moves together; one that spans paragraphs or sections stays put.
+  for (let i = 1; i < run.length; i++) if (units.sibling(run[i - 1], 1)?.from !== run[i].from) return null;
   const neighbour = units.sibling(dir === 1 ? run[run.length - 1] : run[0], dir);
   if (!neighbour) return null;
   let lines = text.split("\n");

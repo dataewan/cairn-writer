@@ -187,3 +187,22 @@ describe("siblings, for selecting several", () => {
     expect(t(n.sibling(n.sections[0], 1))).toBe("# B");
   });
 });
+
+describe("extending a selection of sections", () => {
+  const d = "# A\n\nText.\n\n## A1\n\nx\n\n## A2\n\ny\n\n# B\n\nz\n\n# C";
+  const u = new Units(d);
+  const sec = (h: string) => u.sections.find((s) => d.slice(s.from).startsWith(h + "\n") || d.slice(s.from) === h)!;
+  const name = (x: Unit | null) => x && d.slice(x.from, d.indexOf("\n", x.from) < 0 ? undefined : d.indexOf("\n", x.from));
+
+  it("grows down past a section's own subsections, and across parents", () => {
+    expect(name(u.extendStep(sec("# A"), 1))).toBe("# B");
+    expect(name(u.extendStep(sec("## A2"), 1))).toBe("# B");
+    expect(name(u.extendStep(sec("# B"), 1))).toBe("# C");
+  });
+
+  it("grows up to the nearest section at its level or above", () => {
+    expect(name(u.extendStep(sec("# B"), -1))).toBe("# A");
+    expect(name(u.extendStep(sec("## A2"), -1))).toBe("## A1");
+    expect(name(u.extendStep(sec("## A1"), -1))).toBe("# A");
+  });
+});

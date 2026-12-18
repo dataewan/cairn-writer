@@ -97,7 +97,7 @@ export class Units {
   }
 
   /**
-   * What holds a unit, for keeping a selection of several within one parent: a word's sentence, a
+   * What holds a unit, for telling siblings apart (J K move only a run of siblings): a word's sentence, a
    * sentence's block, a list item's parent item (or else its section), a section's parent section.
    */
   container(u: Unit): Unit | null {
@@ -216,6 +216,21 @@ export class Units {
     const section = this.sectionAround(pos, pos, false);
     if (section) return section;
     return this.blocks.find((b) => b.from >= pos) ?? this.blocks[this.blocks.length - 1] ?? null;
+  }
+
+  /**
+   * Where a selection of several grows to, from its end `u`: as j and k move, except that a
+   * section grows past its own subsections (they're already in it). Down, the first section after
+   * it; up, the nearest section before it at its level or above (which may be the one holding it).
+   */
+  extendStep(u: Unit, dir: 1 | -1): Unit | null {
+    if (u.level === "link") return this.step({ ...u, level: "word" }, dir);
+    if (u.level !== "section") return this.step(u, dir);
+    const depth = this.section(u.from)?.depth ?? 1;
+    if (dir === 1) return this.sections.find((s) => s.from >= u.to) ?? null;
+    let best: Unit | null = null;
+    for (const s of this.sections) if (s.from < u.from && s.depth <= depth) best = s;
+    return best;
   }
 
   /** The unit at the same level after (1) or before (-1) `u`. Sections go through every heading in order, as in the outline. */
