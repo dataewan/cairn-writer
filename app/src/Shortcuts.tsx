@@ -27,6 +27,7 @@ const WRITING: List = [
   ["⌘N  ⌘⇧N", "new note; new note linked at the cursor (selected text moves in)"],
   ["⌘⇧S", "shelve the open note, or the note linked at the cursor"],
   ["⌘⇧K", "Ask Claude about this section"],
+  ["⌘V a CSV or spreadsheet cells", "paste it as a table (⌘Z straight after for the text as copied)"],
   ["⌘S", "save (it also saves as you type)"],
 ];
 

@@ -11,6 +11,7 @@ import { moveSectionSteps, writingKeymap } from "./commands";
 import { linkCompletion, type NotesRef } from "./extensions";
 import { linkClicks, livePreview } from "./livePreview";
 import { tables } from "./tables";
+import { csvPaste } from "./csvPaste";
 import { grammar } from "./grammar";
 import { noteLinkAtCursor, peeks, togglePeekAtCursor } from "./peek";
 import { ownSectionText } from "./structure";
@@ -194,6 +195,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
               foldGutter({ openText: "▾", closedText: "▸" }),
               livePreview,
               tables,
+              csvPaste,
               peeks({
                 title: (id) => notes.current.get(id)?.title,
                 body: (id) => ipc.noteBody(id),
