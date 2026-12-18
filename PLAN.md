@@ -103,7 +103,7 @@ All edits arrive as uncommitted changes. You review them with `git diff`, then c
 
 Cairn Writer is a writing app built around a Markdown editor, with your Zettelkasten alongside.
 
-The editor is in the middle, except while the Map (⌃⌥3) takes its place; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P finds any note or draft by its title, or a note by its text.
+The editor is in the middle, except while the Map (⌃⌥4) or the Landscape (⌃⌥5) takes its place; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P finds any note or draft by its title, or a note by its text.
 
 ```
 ┌──┬──────────────────┬──────────────────────────────────────┐
@@ -122,10 +122,10 @@ The editor is in the middle, except while the Map (⌃⌥3) takes its place; dra
 |---|---|---|
 | ▤ Drafts | ⌃⌥1 | Drafts, recently opened files, new draft or note, changing the vault folder |
 | ☰ Outline | ⌃⌥2 | The document's headings as a tree: click to jump, drag onto a sibling to move the section, limit the depth shown |
-| ◎ Map | ⌃⌥3 | Not a panel: swaps the editor for a map of the open note's links and similar notes (§9) |
-| ? Ask | ⌃⌥4, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
-| ◫ Shelf | ⌃⌥5 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions. *Ask Claude* here asks about the shelved notes together: connections, similarities, tensions and things to research (instructions in `ask-shelf.md`) |
-| ⤓ Capture | ⌃⌥6 | Paste a URL or choose a file (PDF, Markdown, text, HTML, Word). Claude reads it, with only the one tool it needs, and drafts a note; review and edit the draft, tick related notes to link, then save. The note starts with the URL, or a link to the PDF copied into the vault beside it. A note already holding the URL can be filled in instead. Instructions in `capture.md` |
+| ◫ Shelf | ⌃⌥3 | Notes set aside while writing. Shelve them from any note card or Ask Claude point; kept between sessions. *Ask Claude* here asks about the shelved notes together: connections, similarities, tensions and things to research (instructions in `ask-shelf.md`) |
+| ◎ Map | ⌃⌥4 | Not a panel: swaps the editor for a map of the open note's links and similar notes (§9) |
+| ? Ask | ⌃⌥6, or ⌘⇧K to ask straight away | Ask Claude about the section (below) |
+| ⤓ Capture | ⌃⌥7 | Paste a URL or choose a file (PDF, Markdown, text, HTML, Word). Claude reads it, with only the one tool it needs, and drafts a note; review and edit the draft, tick related notes to link, then save. The note starts with the URL, or a link to the PDF copied into the vault beside it. A note already holding the URL can be filled in instead. Instructions in `capture.md` |
 
 **Files**
 - New notes and drafts can be created from the sidebar. Notes get the usual `YYYYMMDDHHMM-slug.md` name from the current time.
@@ -203,7 +203,7 @@ What it is for: **a)** making new connections, **b)** finding interesting notes 
 
 The Map takes over the editor area for a while, because a picture needs room. This breaks the rule that the middle is always the editor, on purpose, to see how it feels.
 
-- ⌃⌥3, or ◎ in the activity bar, switches to the Map, and hides the side panel. ⌃⌥3 or Esc goes back to the editor exactly as you left it, panel and all; any view's icon goes back with that view.
+- ⌃⌥4, or ◎ in the activity bar, switches to the Map, and hides the side panel. ⌃⌥4 or Esc goes back to the editor exactly as you left it, panel and all; any view's icon goes back with that view.
 - **Opening** a note from the Map leaves the Map and opens the note in the editor.
 
 ### What it shows: rings
@@ -368,7 +368,7 @@ For felicitous discovery: see the whole vault at once, as topics laid out on a p
 
 ### What it is
 
-A full-screen view, like the Map (⌃⌥7, Esc to come back). Every note is a dot, placed so that notes close in meaning sit close together, and coloured by topic. Each topic's name floats over its cluster. The note open in the editor is highlighted.
+A full-screen view, like the Map (⌃⌥5, Esc to come back). Every note is a dot, placed so that notes close in meaning sit close together, and coloured by topic. Each topic's name floats over its cluster. The note open in the editor is highlighted.
 
 - **Hover** a dot: its title, and its links drawn as faint lines to the notes they join.
 - **Click** a dot: a preview beside the landscape, as on the Map, with Open, Map, Shelve and Link.
@@ -399,7 +399,7 @@ Everything is local; nothing is sent to a model.
 
 | Key | Does |
 |---|---|
-| ⌃⌥7 | open or close the Landscape |
+| ⌃⌥5 | open or close the Landscape |
 | ← → ↑ ↓ or h l k j | move to the nearest note that way |
 | Enter | open the note in the editor |
 | m | centre the Map on it |

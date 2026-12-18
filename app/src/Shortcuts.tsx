@@ -7,7 +7,7 @@ type List = [string, string][];
 const EVERYWHERE: List = [
   ["⌘P", "find a note or draft by title or text"],
   ["⌘[  ⌘]", "back and forward to where you were"],
-  ["⌃⌥1 … ⌃⌥6", "Drafts, Outline, Map, Ask Claude, Shelf, Capture"],
+  ["⌃⌥1 … ⌃⌥7", "Drafts, Outline, Shelf, Map, Landscape, Ask Claude, Capture"],
 ];
 
 const WRITING: List = [

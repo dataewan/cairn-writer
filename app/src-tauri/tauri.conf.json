@@ -15,7 +15,7 @@
         "title": "Cairn Writer",
         "width": 1440,
         "height": 900,
-        "minWidth": 900,
+        "minWidth": 600,
         "minHeight": 500,
         "dragDropEnabled": false
       }

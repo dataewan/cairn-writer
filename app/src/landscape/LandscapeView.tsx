@@ -77,7 +77,7 @@ type Props = {
   onClose: () => void;
   /** The selected note becomes the open one, behind the Landscape. */
   onSelect: (note: ipc.NoteSummary) => void;
-  /** Set to how the Landscape is left, so ⌃⌥7 leaves the same way as Esc. */
+  /** Set to how the Landscape is left, so ⌃⌥5 leaves the same way as Esc. */
   leaveRef?: React.MutableRefObject<() => void>;
   onSay: (text: string) => void;
 };
