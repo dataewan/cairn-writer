@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import * as ipc from "./ipc";
 
+/**
+ * No macOS suggestions while searching: autocomplete, autocorrect, capitals, spelling, or the
+ * grey inline predictions (writingsuggestions, which React's types don't know yet).
+ */
+const NO_SUGGESTIONS = { autoComplete: "off", autoCorrect: "off", autoCapitalize: "off", spellCheck: false, writingsuggestions: "false" } as React.InputHTMLAttributes<HTMLInputElement>;
+
 export type Openable = { path: string; title: string; note?: ipc.NoteSummary; draft?: string; snippet?: string; /** A heading's level, to indent it. */ depth?: number };
 
 const SHOWN = 30;
@@ -54,6 +60,7 @@ export default function QuickOpen({ items, onOpen, onClose, placeholder = "Find 
       <div className="quick-open" onMouseDown={(e) => e.stopPropagation()}>
         <input
           autoFocus
+          {...NO_SUGGESTIONS}
           placeholder={placeholder}
           title={textSearch ? "Matches titles first, then the text inside notes" : undefined}
           value={query}
