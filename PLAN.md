@@ -361,3 +361,61 @@ A number before a key repeats it: `3j` steps down three units, `5J` moves the se
 ### Open questions
 
 - **Later, if it earns its place:** moving sentences, `.` to repeat, moving to a heading in another note, and more from Helix: `gr` for the notes linking to the same place, `*` then `n` to find the selected words again, `ga` for the last note, `]h [h` for the next heading from any level, and `R` to replace the selection with what was cut.
+
+## 11. Experiment: the Landscape (topics in 2D)
+
+For felicitous discovery: see the whole vault at once, as topics laid out on a plane, and notice what's near what. The Map shows one note's neighbourhood; the Landscape shows everything.
+
+### What it is
+
+A full-screen view, like the Map (⌃⌥7, Esc to come back). Every note is a dot, placed so that notes close in meaning sit close together, and coloured by topic. Each topic's name floats over its cluster. The note open in the editor is highlighted.
+
+- **Hover** a dot: its title, and its links drawn as faint lines to the notes they join.
+- **Click** a dot: a preview beside the landscape, as on the Map, with Open, Map, Shelve and Link.
+- **Zoom and pan**: scroll and drag. Labels for small topics appear as you zoom in.
+- **Topic names**: three or four words that are common in the topic's notes and rare elsewhere, with the title of its most central note in the tooltip.
+
+### Discovery
+
+What the landscape makes easy to see, and a key to step through each:
+
+- **Loners**: notes that belong to no topic.
+- **Bridges**: notes sitting between two topics, close to both.
+- **Strangers**: pairs of notes close on the landscape with no link between them, in either direction.
+- **Islands**: small topics, especially ones you haven't opened in a long time.
+
+### How it's built
+
+Everything is local; nothing is sent to a model.
+
+- **The vectors**: a new command returns every note's embedding (the same cached nomic-embed-text vectors the Map uses), with its title, links and created date.
+- **2D**: UMAP (`umap-js`, in the frontend) with a fixed seed, so the picture is the same each time. The layout is cached; new notes are placed onto it (UMAP can place new points without redrawing everything), and it's redrawn only on request.
+- **Topics**: the BERTopic recipe. UMAP down to about 5 dimensions (for clustering, not drawing), then HDBSCAN, which finds the number of topics itself and leaves notes that fit none as loners. HDBSCAN is small enough to write and test ourselves (about 800 notes: a minimum spanning tree, then the cluster tree).
+- **Names**: class-based TF-IDF in Rust: each topic's notes are treated as one document, and its words scored against the other topics, skipping common words. The central note is the one nearest the topic's average vector.
+- **Drawing**: SVG, as the Map is, unless 800 dots turns out too slow, then a canvas.
+
+### Keys
+
+| Key | Does |
+|---|---|
+| ⌃⌥7 | open or close the Landscape |
+| ← → ↑ ↓ or h l k j | move to the nearest note that way |
+| Enter | open the note in the editor |
+| m | centre the Map on it |
+| ⇧S ⇧L | shelve it; link it (as on the Map) |
+| Tab ⇧Tab | the next or previous topic |
+| d | step through the discoveries: loners, bridges, strangers |
+| + − 0 | zoom in, out, fit |
+
+### Steps (each one tried before the next)
+
+1. The vectors command, and the landscape drawn with UMAP: dots, the open note highlighted, hover titles, click to preview, zoom and pan. The layout cached.
+2. Topics: HDBSCAN (tested), colours, and names from c-TF-IDF with the central note.
+3. Discovery: loners, bridges and strangers, and the d key.
+4. Keys, links on hover, and placing new notes without redrawing.
+
+### Open questions
+
+- Is UMAP in the frontend fast enough for 800 notes (a few seconds, once, then cached)? If not, PCA first to 50 dimensions, or move it to Rust.
+- Should private notes appear? They're only shown locally, so yes, with the lock, unless that's unwelcome.
+- Later: a time slider, to watch topics appear as the vault grew.
