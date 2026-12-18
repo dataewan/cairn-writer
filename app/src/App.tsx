@@ -9,6 +9,7 @@ import NewNote from "./NewNote";
 import { useCaptures } from "./captures";
 import CaptureView from "./views/CaptureView";
 import { formatNoteTime, noteTime } from "./dates";
+import Shortcuts from "./Shortcuts";
 import QuickOpen, { type Openable } from "./QuickOpen";
 import Resizer from "./Resizer";
 import Editor, { type EditorApi } from "./editor/Editor";
@@ -517,14 +518,7 @@ export default function App() {
               </div>
             </header>
             {help && (
-              <dl className="help" onClick={() => setHelp(false)}>
-                {SHORTCUTS.map(([keys, what]) => (
-                  <div key={keys}>
-                    <dt>{keys}</dt>
-                    <dd>{what}</dd>
-                  </div>
-                ))}
-              </dl>
+              <Shortcuts where={!modalEditing ? "writing" : mode === "insert" ? "insert" : "normal"} onClose={() => setHelp(false)} />
             )}
             <Editor
               key={opened.path}
@@ -605,44 +599,3 @@ export default function App() {
     </div>
   );
 }
-
-const SHORTCUTS: [string, string][] = [
-  ["⌘P", "find a note or draft by title or text"],
-  [`⌃⌥${MAP_KEY}`, "Map: the open note's links and similar notes (Esc to come back)"],
-  ["on the Map: ← → ↑ ↓ or h l k j", "round a ring; out and in between rings"],
-  ["on the Map: Enter  ⇧S  ⇧L", "centre on the note (open it if it's the centre); shelve it; link it"],
-  ["⌃⌥1 … ⌃⌥6", "Drafts, Outline, Map, Ask Claude, Shelf, Capture"],
-  ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
-  ["⌘\\", "show or hide the side panel"],
-  ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
-  ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],
-  ["⌘K  or  [[", "link a note"],
-  ["click a link", "open it: notes here, web links in your browser"],
-  ["⌄ after a link, or ⌘⇧E", "show the linked note here, to read or copy in"],
-  ["arrow into a link", "edit it (⌘-click always opens)"],
-  ["⌥↑  ⌥↓", "move paragraph or list item; on a heading, its whole section"],
-  ["⌥⇧↑  ⌥⇧↓", "move section, with its subsections"],
-  ["⌘.", "collapse or expand this section"],
-  ["⌘⇧.", "collapse everything to headings, or expand all"],
-  ["⌘[  ⌘]", "back and forward to where you were"],
-  ["⌘⇧K", "Ask Claude about this section"],
-  ["⌘N", "new note, named YYYYMMDDHHMM-title.md, and open it"],
-  ["⌘⇧N", "new note, linked at the cursor (selected text moves into it)"],
-  ["⌘⇧S", "shelve the open note, or the note linked at the cursor"],
-  ["drag the panel's edge", "resize it"],
-  ["⌘S", "save (it also saves as you type)"],
-  ["Modal: ← → or h l", "step out of and into section, paragraph, sentence, word"],
-  ["Modal: ↑ ↓ or k j", "previous or next at the same level (gg ge: first, last)"],
-  ["Modal: v  ⇧↓ ⇧↑", "select several, across paragraphs and sections: v then j k to grow it (Esc stops), or Shift-arrows"],
-  ["Modal: i a o O  Esc", "type at the start, end, new paragraph after, before; back to normal"],
-  ["Modal: J K", "move the paragraph or section down or up"],
-  ["Modal: 3j  5J  2>", "a number first repeats a move, J K or > < (one undo)"],
-  ["Modal: > <", "indent or outdent a list item; demote or promote a section"],
-  ["Modal: d c y p P u U", "cut, change, copy, paste after, before, undo, redo"],
-  ["Modal: Space n", "new note from this (a section keeps its heading, with a link under it)"],
-  ["Modal: Space l  gd", "link this to a note; follow the link"],
-  ["Modal: Space p s m", "peek at, or shelve, the linked note; the Map"],
-  ["Modal: Space h", "go to a heading, picked from a list"],
-  ["Modal: ms* ms_ ms\" ms` ms(", "wrap in bold, italic, quotes, code, brackets"],
-  ["Modal: md", "unlink the link, or remove the wrapping around this"],
-];

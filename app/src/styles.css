@@ -129,6 +129,7 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .help div { display: flex; gap: 10px; }
 .help dt { font-family: ui-monospace, Menlo, monospace; min-width: 110px; color: var(--accent); }
 .help dd { margin: 0; color: var(--muted); }
+.help .help-title { grid-column: 1 / -1; font-weight: 600; color: var(--text); }
 .empty { padding: 48px; color: var(--muted); }
 .banner { padding: 8px 16px; background: var(--private); cursor: pointer; }
 

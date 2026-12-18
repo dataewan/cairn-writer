@@ -1,0 +1,81 @@
+// The Shortcuts list, showing only what applies where you are: writing, modal editing's normal
+// mode, or the Map. A few app-wide keys follow in every list.
+import { MAP_KEY } from "./views/ActivityBar";
+
+type List = [string, string][];
+
+const EVERYWHERE: List = [
+  ["⌘P", "find a note or draft by title or text"],
+  ["⌘[  ⌘]", "back and forward to where you were"],
+  ["⌃⌥1 … ⌃⌥6", "Drafts, Outline, Map, Ask Claude, Shelf, Capture"],
+];
+
+const WRITING: List = [
+  [`⌃⌥${MAP_KEY}`, "Map: the open note's links and similar notes"],
+  ["⌘\\", "show or hide the side panel (drag its edge to resize)"],
+  ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
+  ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],
+  ["⌘K  or  [[", "link a note"],
+  ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
+  ["click a link", "open it: notes here, web links in your browser"],
+  ["arrow into a link", "edit it (⌘-click always opens)"],
+  ["⌄ after a link, or ⌘⇧E", "show the linked note here, to read or copy in"],
+  ["⌥↑  ⌥↓", "move paragraph or list item; on a heading, its whole section"],
+  ["⌥⇧↑  ⌥⇧↓", "move section, with its subsections"],
+  ["⌘.  ⌘⇧.", "collapse or expand this section; everything"],
+  ["⌘N  ⌘⇧N", "new note; new note linked at the cursor (selected text moves in)"],
+  ["⌘⇧S", "shelve the open note, or the note linked at the cursor"],
+  ["⌘⇧K", "Ask Claude about this section"],
+  ["⌘S", "save (it also saves as you type)"],
+];
+
+const NORMAL: List = [
+  ["← → or h l", "step out of and into section, paragraph, sentence, word"],
+  ["↑ ↓ or k j", "previous or next at the same level (gg ge: first, last)"],
+  ["v  ⇧↓ ⇧↑", "select several: v then j k to grow it (Esc stops), or Shift-arrows"],
+  ["i a o O", "type at the start, end, new paragraph after, before (Esc back)"],
+  ["J K", "move the paragraph or section down or up"],
+  ["> <", "indent or outdent a list item; demote or promote a section"],
+  ["3j  5J  2>", "a number first repeats a move, J K or > < (one undo)"],
+  ["d c y p P", "cut, change, copy, paste after, before"],
+  ["u U", "undo, redo"],
+  ["Space n", "new note from this (a section keeps its heading, with a link under it)"],
+  ["Space l  gd", "link this to a note; follow the link"],
+  ["Space h", "go to a heading, picked from a list"],
+  ["Space p s m", "peek at, or shelve, the linked note; the Map"],
+  ["ms* ms_ ms\" ms` ms(", "wrap in bold, italic, quotes, code, brackets"],
+  ["md", "unlink the link, or remove the wrapping around this"],
+  [`⌃⌥${MAP_KEY}  ⌘\\  ⌘S`, "the Map, the side panel, save"],
+];
+
+const MAP: List = [
+  ["← → ↑ ↓ or h l k j", "round a ring; out and in between rings"],
+  ["Enter", "centre on the note, or open it if it's the centre"],
+  ["⇧S  ⇧L", "shelve the note; link it"],
+  ["Esc", "back to the editor"],
+];
+
+export type Where = "writing" | "insert" | "normal" | "map";
+
+const LISTS: Record<Where, { title: string; list: List }> = {
+  writing: { title: "Writing", list: WRITING },
+  insert: { title: "Insert mode · Esc for normal mode", list: WRITING },
+  normal: { title: "Normal mode · i to type", list: NORMAL },
+  map: { title: "Map", list: MAP },
+};
+
+/** The shortcuts for where you are; click to close. */
+export default function Shortcuts({ where, onClose }: { where: Where; onClose: () => void }) {
+  const { title, list } = LISTS[where];
+  return (
+    <dl className="help" onClick={onClose}>
+      <div className="help-title">{title}</div>
+      {[...list, ...EVERYWHERE].map(([keys, what]) => (
+        <div key={keys}>
+          <dt>{keys}</dt>
+          <dd>{what}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

@@ -1,3 +1,4 @@
+import Shortcuts from "../Shortcuts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import MarkdownIt from "markdown-it";
 import * as ipc from "../ipc";
@@ -58,6 +59,7 @@ const short = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS
  */
 export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkInEditor, onRewriteEditor, onSay }: Props) {
   const [trail, setTrail] = useState<Trail>(() => startTrail(start));
+  const [help, setHelp] = useState(false);
   const centre = current(trail);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [selected, setSelected] = useState<string | null>(centre.kind === "note" ? centre.id : null);
@@ -199,11 +201,15 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
           )}
         </span>
         <div className="actions">
+          <button className={help ? "toggle on" : "toggle"} title="Keyboard shortcuts" onClick={() => setHelp((h) => !h)}>
+            Shortcuts
+          </button>
           <button className="toggle" title="Back to the editor (Esc)" onClick={onClose}>
             Done
           </button>
         </div>
       </header>
+      {help && <Shortcuts where="map" onClose={() => setHelp(false)} />}
       <div className="map-body" style={{ "--preview-width": `${previewWidth}px` } as React.CSSProperties}>
         <div className="map-canvas">
           {state.kind === "error" && <p className="error small">{state.message}</p>}
