@@ -362,17 +362,20 @@ export type PreviewProps = {
   onOpen: (note: ipc.NoteSummary) => void;
   onCentre: (id: string) => void;
   /** The centre already links to this note. */
-  linked: boolean;
-  linkHint: string;
-  onLink: () => void;
+  linked?: boolean;
+  linkHint?: string;
+  /** Without it, there's no Link button. */
+  onLink?: () => void;
   /** The button that moves the Map onto the note (the Landscape opens the Map there instead). */
   centreLabel?: string;
   centreHint?: string;
   /** Shown before a note is picked. */
   emptyHint?: string;
+  /** Show the centre button even on the centre note (the Landscape's Map button). */
+  alwaysCentre?: boolean;
 };
 
-export function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, linkHint, onLink, centreLabel = "Centre here", centreHint = "Put this note in the middle (Enter, or double-click it)", emptyHint = "Or use the keys: ← → (h l) round a ring, ↑ ↓ (k j) out and in" }: PreviewProps) {
+export function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked = false, linkHint, onLink, centreLabel = "Centre here", centreHint = "Put this note in the middle (Enter, or double-click it)", emptyHint = "Or use the keys: ← → (h l) round a ring, ↑ ↓ (k j) out and in", alwaysCentre = false }: PreviewProps) {
   const [body, setBody] = useState<string | null>(null);
   useEffect(() => {
     setBody(null);
@@ -410,12 +413,12 @@ export function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, link
           <button onClick={() => onOpen(note)} title={isCentre ? "Edit it (Enter)" : "Edit it"}>
             Open
           </button>
-          {!isCentre && (
+          {!isCentre && onLink && (
             <button onClick={onLink} disabled={linked} title={linked ? "Already linked from the centre" : linkHint}>
               {linked ? "Linked" : "Link"}
             </button>
           )}
-          {!isCentre && (
+          {(!isCentre || alwaysCentre) && (
             <button onClick={() => onCentre(note.id)} title={centreHint}>
               {centreLabel}
             </button>

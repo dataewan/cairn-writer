@@ -73,6 +73,15 @@ export const CACHE = "cairn.landscape.v3";
 export type Laid = { points: Point[]; of: number[]; topics: { members: number[]; central: number }[] };
 type Cached = Laid & { ids: string[] };
 
+/** The saved layout, whatever notes it was made for. */
+export function savedLayout(): Cached | null {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE) ?? "null") as Cached | null;
+  } catch {
+    return null;
+  }
+}
+
 /** The cached layout, if it was made for exactly these notes (in this order). */
 export function cachedLayout(ids: string[]): Laid | null {
   try {

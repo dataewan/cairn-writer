@@ -4,7 +4,15 @@ import type { Shelf } from "../shelf";
 import Resizer from "../Resizer";
 import Shortcuts from "../Shortcuts";
 import { Preview } from "../map/MapView";
-import { CACHE, cacheLayout, cachedLayout, centred, project, type Laid, type Point } from "./project";
+import { CACHE, cacheLayout, cachedLayout, centred, project, savedLayout, type Laid, type Point } from "./project";
+import { extendLayout, nearestInDirection, newShare, type Direction } from "./place";
+
+/** Past this share of new notes, the landscape is laid out afresh rather than added to. */
+const REDRAW_AT = 0.2;
+/** How long a selection must stay put before it becomes the open note. */
+const SETTLE_MS = 300;
+/** How near the pointer must be to a dot, in pixels, to hover or click it. */
+const HIT_RADIUS = 12;
 import { findTopics } from "./topics";
 import { bridges, islands, loners, strangers } from "./discover";
 
@@ -51,20 +59,18 @@ function storeWidth(w: number) {
 type Props = {
   /** The note open in the editor, highlighted. */
   here: string | null;
-  /** What the editor has open, for the Link button's tooltip. */
-  hereName: string;
-  /** Whether the open note or draft already links to a note. */
-  linkedFromHere: (id: string) => boolean;
   shelf: Shelf;
   /** Leaves the Landscape and opens the note in the editor. */
   onOpen: (note: ipc.NoteSummary) => void;
   /** Leaves the Landscape for the Map, centred on the note. */
   onMap: (id: string) => void;
-  /** Links the note from what's open in the editor. */
-  onLink: (note: ipc.NoteSummary) => void;
   /** Adds a link to `to` at the end of `from` (for strangers). */
   onLinkNotes: (from: ipc.NoteSummary, to: ipc.NoteSummary) => void;
   onClose: () => void;
+  /** The selected note becomes the open one, behind the Landscape. */
+  onSelect: (note: ipc.NoteSummary) => void;
+  /** Set to how the Landscape is left, so ⌃⌥7 leaves the same way as Esc. */
+  leaveRef?: React.MutableRefObject<() => void>;
   onSay: (text: string) => void;
 };
 
@@ -82,10 +88,12 @@ const WHOLE: View = { k: 1, x: 0, y: 0 };
  * The Landscape: every note as a dot, placed so that notes close in meaning sit together.
  * Hover a dot for its title, click it to read it alongside; scroll to zoom, drag to move.
  */
-export default function LandscapeView({ here, hereName, linkedFromHere, shelf, onOpen, onMap, onLink, onLinkNotes, onClose, onSay }: Props) {
+export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes, onClose, leaveRef, onSelect, onSay }: Props) {
   const [state, setState] = useState<State>({ kind: "loading", stage: "Laying out the notes", progress: 0 });
   const [lit, setLit] = useState<number | null>(null);
   const [kind, setKind] = useState<Kind | null>(null);
+  /** The topic Tab has moved to, lit up. */
+  const [tabbed, setTabbed] = useState<number | null>(null);
   const [step, setStep] = useState(0);
   /** Stranger pairs linked while here, so they show as linked without reloading. */
   const [joined, setJoined] = useState<Set<string>>(new Set());
@@ -108,6 +116,12 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
         const ids = data.notes.map((n) => n.id);
         const vectors = data.notes.map((n) => n.vector);
         let laid = cachedLayout(ids);
+        // A few notes added or removed since: place them among the saved layout, keeping its shape.
+        const saved = laid ? null : savedLayout();
+        if (!laid && saved && saved.ids.length && newShare(saved.ids, ids) <= REDRAW_AT) {
+          laid = extendLayout(saved, ids, centred(vectors));
+          cacheLayout(ids, laid);
+        }
         if (!laid) {
           const points = await project(vectors, (progress) => !cancelled && setState({ kind: "loading", stage: "Laying out the notes", progress }));
           const topics = await findTopics(vectors, undefined, (progress) => !cancelled && setState({ kind: "loading", stage: "Finding topics", progress }));
@@ -165,6 +179,16 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
     return set;
   }, [ready, index]);
   const linked = (a: number, b: number) => links.has(`${Math.min(a, b)}-${Math.max(a, b)}`);
+  /** Each note's linked notes, either way. */
+  const neighbours = useMemo(() => {
+    const out: number[][] = (ready?.notes ?? []).map(() => []);
+    for (const key of links) {
+      const [a, b] = key.split("-").map(Number);
+      out[a].push(b);
+      out[b].push(a);
+    }
+    return out;
+  }, [ready, links]);
   const found = useMemo((): Found[] => {
     if (!ready || !kind) return [];
     const { notes, laid, names } = ready;
@@ -215,6 +239,7 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
 
   const choose = (k: Kind) => {
     setStep(0);
+    setTabbed(null);
     setKind((current) => (current === k ? null : k));
   };
 
@@ -232,28 +257,70 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
     onSay(on ? `Took “${selectedNote.title}” off the shelf` : `Shelved “${selectedNote.title}”`);
   };
 
-  const link = () => {
-    if (!selectedNote || selectedNote.id === here) return;
-    if (linkedFromHere(selectedNote.id)) return onSay(`“${hereName}” already links to “${selectedNote.title}”`);
-    onLink(selectedNote);
-  };
 
   const next = (dir: 1 | -1) => (kind ? show(step + dir) : setKind("loners"));
-  const keys = useRef({ onClose, zoom, shelve, link, next, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) });
-  keys.current = { onClose, zoom, shelve, link, next, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) };
+
+  /** Arrows and h j k l: the nearest note that way, moving the view if it would go off the edge. */
+  const go = (dir: Direction) => {
+    if (!ready) return;
+    const points = ready.laid.points;
+    const from = (selected ? index.get(selected) : undefined) ?? (here ? index.get(here) : undefined) ?? null;
+    // With nothing selected, start from the open note, or the biggest topic's most typical note.
+    const to = from === null ? (ready.laid.topics[0]?.central ?? 0) : nearestInDirection(points, from, dir);
+    if (to === null || to < 0) return;
+    setSelected(ready.notes[to].id);
+    const at = screen(points[to]);
+    const edge = 0.12;
+    if (at.x < size.w * edge || at.x > size.w * (1 - edge) || at.y < size.h * edge || at.y > size.h * (1 - edge)) setView((v) => ({ ...v, x: v.x + size.w / 2 - at.x, y: v.y + size.h / 2 - at.y }));
+  };
+
+  /** Tab and ⇧Tab: the next or previous topic, biggest first, lit up and fitted in view. */
+  const tab = (dir: 1 | -1) => {
+    if (!ready || !ready.laid.topics.length) return;
+    const count = ready.laid.topics.length;
+    const t = tabbed === null ? (dir === 1 ? 0 : count - 1) : (tabbed + dir + count) % count;
+    setTabbed(t);
+    setKind(null);
+    const topic = ready.laid.topics[t];
+    setSelected(ready.notes[topic.central].id);
+    focusOn(topic.members.map((m) => ready.laid.points[m]));
+  };
+  // The selected note becomes the open one, so the whole app follows it: the open-note dot, the
+  // Map, Link, and back and forward. Once the selection settles, so arrowing past notes doesn't
+  // open each one.
+  const selectRef = useRef(onSelect);
+  selectRef.current = onSelect;
+  useEffect(() => {
+    if (!selected || selected === here) return;
+    const note = byId.get(selected);
+    if (!note) return;
+    const timer = window.setTimeout(() => selectRef.current(note), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [selected, here, byId]);
+
+  /** Back to the editor, with the selected note open (or as it was, if none is selected or it's already open). */
+  const leave = () => (selectedNote && selectedNote.id !== here ? onOpen(selectedNote) : onClose());
+  if (leaveRef) leaveRef.current = leave;
+
+  const keys = useRef({ leave, zoom, shelve, next, go, tab, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) });
+  keys.current = { leave, zoom, shelve, next, go, tab, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-      if (e.key === "Escape") k.onClose();
+      if (e.key === "Escape") k.leave();
       else if (plain && (e.key === "+" || e.key === "=")) k.zoom(1.5);
       else if (plain && e.key === "-") k.zoom(1 / 1.5);
       else if (plain && e.key === "0") setView(WHOLE);
       else if (plain && e.key === "Enter") k.open();
       else if (plain && e.key === "m") k.map();
       else if (plain && e.key === "S") k.shelve();
-      else if (plain && e.key === "L") k.link();
+      else if (plain && (e.key === "ArrowLeft" || e.key === "h")) k.go("left");
+      else if (plain && (e.key === "ArrowRight" || e.key === "l")) k.go("right");
+      else if (plain && (e.key === "ArrowUp" || e.key === "k")) k.go("up");
+      else if (plain && (e.key === "ArrowDown" || e.key === "j")) k.go("down");
+      else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === "Tab") k.tab(e.shiftKey ? -1 : 1);
       else if (plain && e.key === "d") k.next(1);
       else if (plain && e.key === "D") k.next(-1);
       else return;
@@ -289,6 +356,25 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
   const onWheel = (e: React.WheelEvent) => {
     const rect = canvas.current!.getBoundingClientRect();
     zoom(Math.exp(-e.deltaY * 0.002), e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  /**
+   * The dot nearest the pointer, if one is within reach. Every dot gets a generous target this
+   * way, and where dots crowd together the nearest one wins rather than whichever is on top.
+   */
+  const nearestDot = (e: React.MouseEvent): string | null => {
+    if (state.kind !== "ready" || !canvas.current) return null;
+    const rect = canvas.current.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    let best: string | null = null;
+    let bestDistance = HIT_RADIUS;
+    state.laid.points.forEach((p, i) => {
+      const at = screen(p);
+      const d = Math.hypot(at.x - px, at.y - py);
+      if (d <= bestDistance) [bestDistance, best] = [d, state.notes[i].id];
+    });
+    return best;
   };
 
   const hoveredNote = hovered ? byId.get(hovered) : undefined;
@@ -334,7 +420,7 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
           <button className={help ? "toggle on" : "toggle"} title="Keyboard shortcuts" onClick={() => setHelp((h) => !h)}>
             Shortcuts
           </button>
-          <button className="toggle" title="Back to the editor (Esc)" onClick={onClose}>
+          <button className="toggle" title="Back to the editor, with the selected note (Esc)" onClick={leave}>
             Done
           </button>
         </div>
@@ -354,7 +440,36 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
           )}
           {state.kind === "error" && <p className="error small map-empty">{state.message}</p>}
           {state.kind === "ready" && (
-            <svg width={size.w} height={size.h} className={lit !== null || current?.topics.length ? "lit" : ""} onClick={() => !dragged.current && setSelected(null)}>
+            <svg
+              width={size.w}
+              height={size.h}
+              className={[lit !== null || tabbed !== null || current?.topics.length ? "lit" : "", hovered ? "pointing" : ""].join(" ")}
+              onMouseMove={(e) => !drag.current?.moved && setHovered(nearestDot(e))}
+              onMouseLeave={() => setHovered(null)}
+              onClick={(e) => {
+                if (dragged.current) return;
+                // A click picks the nearest dot within reach; on empty space, it clears the selection.
+                const id = nearestDot(e);
+                setSelected(id);
+                if (!id) setTabbed(null);
+              }}
+              onDoubleClick={(e) => {
+                const id = nearestDot(e);
+                const note = id ? byId.get(id) : undefined;
+                if (note) onOpen(note);
+              }}
+            >
+              {(() => {
+                // The hovered note's links (or the selected one's), as faint lines under the dots.
+                const focus = hovered ?? selected;
+                const i = focus ? index.get(focus) : undefined;
+                if (i === undefined) return null;
+                const from = screen(state.laid.points[i]);
+                return neighbours[i].map((j) => {
+                  const to = screen(state.laid.points[j]);
+                  return <line key={`l${j}`} className="link-line" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+                });
+              })()}
               {current?.pair &&
                 (() => {
                   const [a, b] = current.pair.map((i) => screen(state.laid.points[i]));
@@ -382,24 +497,16 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
                 const topic = state.laid.of[i];
                 // The biggest topics have colours of their own; the rest share a neutral ink, and loners are hollow.
                 const colour = topic < 0 ? "loner" : topic < COLOURS ? `t${topic + 1}` : "other";
-                const inLit = topic === lit || (lit === null && !!current?.topics.includes(topic));
+                const inLit = topic === lit || (lit === null && (topic === tabbed || !!current?.topics.includes(topic)));
                 const inFound = !!current && current.notes.length <= 2 && current.notes.includes(i);
-                const cls = ["dot", colour, inLit ? "in-lit" : "", inFound ? "found" : "", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", shelf.has(n.id) ? "shelved" : ""].join(" ");
+                const cls = ["dot", colour, inLit ? "in-lit" : "", inFound ? "found" : "", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", n.id === hovered ? "hovered" : "", shelf.has(n.id) ? "shelved" : ""].join(" ");
                 return (
                   <g
                     key={n.id}
                     className={cls}
-                    onMouseEnter={() => setHovered(n.id)}
-                    onMouseLeave={() => setHovered((h) => (h === n.id ? null : h))}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelected(n.id);
-                    }}
-                    onDoubleClick={() => onOpen(n)}
                   >
                     {(n.id === here || n.id === selected || inFound) && <circle className="halo" cx={x} cy={y} r={9} />}
-                    <circle cx={x} cy={y} r={n.id === here || n.id === selected || inFound ? 5 : 3.5} />
+                    <circle cx={x} cy={y} r={n.id === here || n.id === selected || inFound ? 5 : n.id === hovered ? 4.5 : 3.5} />
                   </g>
                 );
               })}
@@ -459,9 +566,7 @@ export default function LandscapeView({ here, hereName, linkedFromHere, shelf, o
           shelf={shelf}
           onOpen={onOpen}
           onCentre={onMap}
-          linked={selected ? linkedFromHere(selected) : false}
-          linkHint={`Link it from “${hereName}” (⇧L)`}
-          onLink={link}
+          alwaysCentre
           centreLabel="Map"
           centreHint="See it on the Map, with its links and similar notes (m)"
           emptyHint="Hover a dot for its title; scroll to zoom, drag to move"

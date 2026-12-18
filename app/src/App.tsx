@@ -141,10 +141,13 @@ export default function App() {
     store(LAST_OPEN, { path: place.path, note: place.note });
   };
 
-  const show = (target: ipc.Target) => {
+  /** Opens a note or draft. `stay` keeps the Landscape showing, with the note open behind it. */
+  const show = (target: ipc.Target, stay = false) => {
     // Opening anything (⌘P, a panel, a link) leaves the Map and the Landscape.
-    setMap(null);
-    setLandscape(false);
+    if (!stay) {
+      setMap(null);
+      setLandscape(false);
+    }
     if (opened?.path === target.path) return;
     const from = here();
     setHistory((h) => visit(h, from, { path: target.path, note: target.note, pos: 0 }));
@@ -218,9 +221,12 @@ export default function App() {
   };
 
   /** Shows the Landscape of the whole vault, or goes back to the editor. */
+  /** How the Landscape is left: it sets this, so leaving opens the note selected there. */
+  const leaveLandscape = useRef(() => setLandscape(false));
   const toggleLandscape = () => {
+    if (landscape) return leaveLandscape.current();
     setMap(null);
-    setLandscape((l) => !l);
+    setLandscape(true);
   };
 
   const keys = useRef({ navigate, togglePanel, showView, shelveHere, toggleMap, toggleLandscape });
@@ -478,8 +484,6 @@ export default function App() {
         <main className="writing">
           <LandscapeView
             here={opened && !draftName(opened.path) ? (opened.note ?? null) : null}
-            hereName={opened ? (draftName(opened.path) ?? (opened.note ? notesById.get(opened.note)?.title : undefined) ?? opened.path) : "the open note"}
-            linkedFromHere={(id) => linkedIds(context.doc).includes(id)}
             shelf={shelf}
             onOpen={(note) => {
               setLandscape(false);
@@ -488,17 +492,6 @@ export default function App() {
             onMap={(id) => {
               setLandscape(false);
               setMap({ kind: "note", id });
-            }}
-            onLink={(note) => {
-              if (!opened) return say("Open a note or draft to link from");
-              const draft = draftName(opened.path);
-              if (opened.note && !draft) {
-                editor.current?.rewriteEnd((doc) => appendLink(doc, note.id, note.title));
-                say(`Added a link to “${note.title}” at the end of the open note`);
-              } else {
-                linkNote(note);
-                say(`Linked “${note.title}” at the cursor in “${draft ?? opened.path}”`);
-              }
             }}
             onLinkNotes={async (from, to) => {
               // The note open in the editor is changed there, so nothing it holds is lost.
@@ -514,6 +507,8 @@ export default function App() {
               say(`Added a link to “${to.title}” at the end of “${from.title}”`);
             }}
             onClose={() => setLandscape(false)}
+            leaveRef={leaveLandscape}
+            onSelect={(note) => show({ path: note.path, note: note.id }, true)}
             onSay={say}
           />
         </main>

@@ -58,14 +58,16 @@ const MAP: List = [
 ];
 
 const LANDSCAPE: List = [
+  ["← → ↑ ↓ or h l k j", "the nearest note that way"],
+  ["Tab  ⇧Tab", "the next or previous topic, biggest first"],
   ["scroll  drag", "zoom; move around"],
   ["+ −  0", "zoom in, out; see the whole vault"],
-  ["click  double-click", "read it alongside; open it"],
+  ["click  double-click", "make it the open note, and read it alongside; go to it in the editor"],
   ["d  ⇧D", "the next or previous discovery: loners, bridges, strangers, islands (chosen at the top)"],
   ["click a strangers' line", "link them"],
   ["hover a topic's name", "light up its notes (the tooltip has its most typical note)"],
   ["Enter  m", "open the selected note; see it on the Map"],
-  ["⇧S  ⇧L", "shelve it; link it from the open note"],
+  ["⇧S", "shelve it"],
   ["Esc", "back to the editor"],
 ];
 
