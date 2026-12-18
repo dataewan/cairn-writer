@@ -54,6 +54,8 @@ const MAP: List = [
   ["← → ↑ ↓ or h l k j", "round a ring; out and in between rings"],
   ["Enter", "centre on the note, or open it if it's the centre"],
   ["⇧S  ⇧L", "shelve the note; link it"],
+  ["click a dashed line", "link the centre to that note (or link back, on a one-way link)"],
+  ["drag from a note to another", "link the first to the second"],
   ["Esc", "back to the editor"],
 ];
 

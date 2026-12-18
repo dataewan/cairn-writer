@@ -8,6 +8,7 @@ import { layout, type Place } from "./layout";
 import { moveSelection, type Move } from "./keys";
 import { centreOn, current, moveTo, same, startTrail, type Centre, type Trail } from "./trail";
 import { appendLink } from "./append";
+import { linkedIds } from "../related";
 
 const md = new MarkdownIt({ linkify: true });
 
@@ -120,8 +121,11 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
   const centreName = centre.kind === "note" ? (notes.get(centre.id)?.title ?? centre.id) : centre.title;
   const linkedOut = (id: string) => !!data?.linked.some((l) => l.id === id && l.out);
 
-  const link = async () => {
-    const note = selected ? notes.get(selected) : undefined;
+  const link = () => selected && linkTo(selected);
+
+  /** Links the centre to the note `id`: at the editor's cursor in a draft, else at the centre's end. */
+  const linkTo = async (id: string) => {
+    const note = notes.get(id);
     if (!note || note.id === centreId) return;
     if (linkedOut(note.id)) return onSay(`“${centreName}” already links to “${note.title}”`);
     if (atCursor) {
@@ -153,6 +157,33 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
   // While the Map is open it has the keyboard: arrows move round and between the rings, Enter
   // centres or opens, S shelves, Esc leaves, and ⌘[ ⌘] move along the trail instead of the
   // editor's history.
+  /**
+   * Links one note to another, from dragging between them. From the centre, it's the same as Link;
+   * from any other note, the link goes at its end (through the editor if it's open there).
+   */
+  const connect = async (from: string | null, to: string) => {
+    if (from === null || from === centreId) return linkTo(to);
+    const a = notes.get(from);
+    const b = notes.get(to);
+    if (!a || !b) return;
+    // Linking back to the centre changes what the Map shows, so fetch it again afterwards.
+    const refresh = (ms: number) => to === centreId && window.setTimeout(() => setVersion((v) => v + 1), ms);
+    if (start.kind === "note" && start.id === from) {
+      onRewriteEditor((doc) => (linkedIds(doc).includes(to) ? doc : appendLink(doc, b.id, b.title)));
+      onSay(`Linked “${a.title}” to “${b.title}”`);
+      return refresh(1000);
+    }
+    try {
+      const text = await ipc.readFile(a.path);
+      if (linkedIds(text).includes(to)) return onSay(`“${a.title}” already links to “${b.title}”`);
+      await ipc.writeFile(a.path, appendLink(text, b.id, b.title), text);
+      onSay(`Added a link to “${b.title}” at the end of “${a.title}”`);
+      refresh(0);
+    } catch (e) {
+      onSay(String(e) === "conflict" ? `“${a.title}” changed just then; try again` : String(e));
+    }
+  };
+
   const keys = useRef({ step, onClose, move, enter, shelve, link });
   keys.current = { step, onClose, move, enter, shelve, link };
   useEffect(() => {
@@ -214,7 +245,7 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
         <div className="map-canvas">
           {state.kind === "error" && <p className="error small">{state.message}</p>}
           {state.kind === "ready" && (
-            <Rings centre={centre} centreTitle={centreTitle(centre)} data={state.data} places={places} selected={selected} hovered={hovered} onHover={setHovered} onSelect={setSelected} onCentre={centreTo} />
+            <Rings centre={centre} centreTitle={centreTitle(centre)} data={state.data} places={places} selected={selected} hovered={hovered} onHover={setHovered} onSelect={setSelected} onCentre={centreTo} onConnect={connect} />
           )}
           {trail.centres.length > 1 && (
             <nav className="trail">
@@ -255,9 +286,11 @@ type RingsProps = {
   onHover: (id: string | null) => void;
   onSelect: (id: string) => void;
   onCentre: (id: string) => void;
+  /** Links `from` (null: the centre) to `to`: by clicking a line, or dragging from one note to another. */
+  onConnect: (from: string | null, to: string) => void;
 };
 
-function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, onSelect, onCentre }: RingsProps) {
+function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, onSelect, onCentre, onConnect }: RingsProps) {
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 600, h: 500 });
   useLayoutEffect(() => {
@@ -274,6 +307,36 @@ function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, 
   const cy = size.h / 2;
   const px = (p: Place) => ({ x: cx + p.x * scale, y: cy + p.y * scale });
 
+  // Dragging from a note (or the centre, "") to another links the first to the second.
+  const [drag, setDrag] = useState<{ from: string; x: number; y: number; moved: boolean } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const centreKey = centre.kind === "note" ? centre.id : "";
+  const at = (id: string) => (id === centreKey ? { x: cx, y: cy } : places.get(id) ? px(places.get(id)!) : null);
+  const pointer = (e: React.MouseEvent) => {
+    const r = host.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const startDrag = (id: string) => (e: React.MouseEvent) => e.button === 0 && setDrag({ from: id, ...pointer(e), moved: false });
+  const onMouseMove = (e: React.MouseEvent) => {
+    if (!drag) return;
+    const p = pointer(e);
+    const from = at(drag.from);
+    setDrag({ ...drag, ...p, moved: drag.moved || (!!from && Math.hypot(p.x - from.x, p.y - from.y) > 12) });
+  };
+  const onMouseUp = () => {
+    // A draft can't be linked to, so the centre is only a target when it's a note.
+    if (drag?.moved && over !== null && over !== drag.from && over !== "") onConnect(drag.from === "" ? null : drag.from, over);
+    setDrag(null);
+  };
+  const enter = (id: string) => () => {
+    setOver(id);
+    if (id) onHover(id);
+  };
+  const leave = (id: string) => () => {
+    setOver((o) => (o === id ? null : o));
+    if (id) onHover(null);
+  };
+
   const node = (n: ipc.NoteSummary, p: Place, kind: "linked" | "similar") => {
     const { x, y } = px(p);
     const anchor = Math.abs(p.x) < 0.15 ? "middle" : p.x > 0 ? "start" : "end";
@@ -281,8 +344,8 @@ function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, 
     const dy = anchor === "middle" ? (p.y > 0 ? 18 : -10) : 4;
     const cls = [kind, n.private ? "private" : "", selected === n.id ? "selected" : "", hovered === n.id ? "hovered" : ""].join(" ");
     return (
-      <g key={n.id} className={`node ${cls}`} onMouseEnter={() => onHover(n.id)} onMouseLeave={() => onHover(null)} onClick={() => onSelect(n.id)} onDoubleClick={() => onCentre(n.id)}>
-        <title>{`${n.title}${n.private ? " 🔒" : ""}\nClick to preview · double-click to centre here`}</title>
+      <g key={n.id} className={`node ${cls}`} onMouseEnter={enter(n.id)} onMouseLeave={leave(n.id)} onMouseDown={startDrag(n.id)} onClick={() => onSelect(n.id)} onDoubleClick={() => onCentre(n.id)}>
+        <title>{`${n.title}${n.private ? " 🔒" : ""}\nClick to preview · double-click to centre here · drag to another note to link them`}</title>
         {selected === n.id && <circle className="halo" cx={x} cy={y} r={13} />}
         <circle cx={x} cy={y} r={kind === "linked" ? 6 : 5} />
         <text x={x + dx} y={y + dy} textAnchor={anchor}>
@@ -296,7 +359,7 @@ function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, 
   const centreSelected = centre.kind === "note" && selected === centre.id;
   return (
     <div className="rings" ref={host}>
-      <svg width={size.w} height={size.h}>
+      <svg width={size.w} height={size.h} className={drag?.moved ? "drawing" : ""} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={() => setDrag(null)}>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" className="arrowhead" />
@@ -309,7 +372,14 @@ function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, 
           const p = places.get(s.id);
           if (!p) return null;
           const { x, y } = px(p);
-          return <line key={`e-${s.id}`} className={`edge similar ${selected === s.id ? "chosen" : hovered === s.id ? "lit" : ""}`} x1={cx} y1={cy} x2={x} y2={y} />;
+          // Clicking the dashed line makes it a real link, from the centre (a wide invisible line makes it easy to hit).
+          return (
+            <g key={`e-${s.id}`} className="edge-click" onClick={() => onConnect(null, s.id)} onMouseEnter={() => onHover(s.id)} onMouseLeave={() => onHover(null)}>
+              <title>{`Click to link “${centreTitle}” to “${s.title}”`}</title>
+              <line className="edge-hit" x1={cx} y1={cy} x2={x} y2={y} />
+              <line className={`edge similar ${selected === s.id ? "chosen" : hovered === s.id ? "lit" : ""}`} x1={cx} y1={cy} x2={x} y2={y} />
+            </g>
+          );
         })}
         {data.linked.map((l) => {
           const p = places.get(l.id);
@@ -319,24 +389,36 @@ function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, 
           const len = Math.hypot(x - cx, y - cy);
           const ux = (x - cx) / len;
           const uy = (y - cy) / len;
+          // A link only one way, into the centre: clicking it links back.
+          const back = !l.out && (() => onConnect(null, l.id));
           return (
-            <line
-              key={`e-${l.id}`}
-              className={`edge linked ${selected === l.id ? "chosen" : hovered === l.id ? "lit" : ""}`}
-              x1={cx + ux * 14}
-              y1={cy + uy * 14}
-              x2={x - ux * 9}
-              y2={y - uy * 9}
-              markerEnd={l.out ? `url(#${selected === l.id ? "arrow-chosen" : "arrow"})` : undefined}
-              markerStart={l.back ? `url(#${selected === l.id ? "arrow-chosen" : "arrow"})` : undefined}
-            >
-              <title>{`${l.out && l.back ? "Linked both ways" : l.out ? "Links to it" : "Links here"}${l.label ? `: ${l.label}` : ""}`}</title>
-            </line>
+            <g key={`e-${l.id}`} className={back ? "edge-click" : ""} onClick={back || undefined} onMouseEnter={() => onHover(l.id)} onMouseLeave={() => onHover(null)}>
+              {back && <line className="edge-hit" x1={cx} y1={cy} x2={x} y2={y} />}
+              <line
+                className={`edge linked ${selected === l.id ? "chosen" : hovered === l.id ? "lit" : ""}`}
+                x1={cx + ux * 14}
+                y1={cy + uy * 14}
+                x2={x - ux * 9}
+                y2={y - uy * 9}
+                markerEnd={l.out ? `url(#${selected === l.id ? "arrow-chosen" : "arrow"})` : undefined}
+                markerStart={l.back ? `url(#${selected === l.id ? "arrow-chosen" : "arrow"})` : undefined}
+              >
+                <title>{`${l.out && l.back ? "Linked both ways" : l.out ? "Links to it" : "Links here; click to link back"}${l.label ? `: ${l.label}` : ""}`}</title>
+              </line>
+            </g>
           );
         })}
         {data.similar.map((s) => places.get(s.id) && node(s, places.get(s.id)!, "similar"))}
         {data.linked.map((l) => places.get(l.id) && node(l, places.get(l.id)!, "linked"))}
-        <g className={`node centre ${centreSelected ? "selected" : ""}`} onClick={() => centre.kind === "note" && onSelect(centre.id)}>
+        {drag?.moved &&
+          (() => {
+            const from = at(drag.from);
+            // The end snaps to the note it would link to.
+            const target = over !== null && over !== drag.from && over !== "" ? at(over) : null;
+            const to = target ?? drag;
+            return from && <line className="drag-line" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+          })()}
+        <g className={`node centre ${centreSelected ? "selected" : ""}`} onMouseEnter={enter(centreKey)} onMouseLeave={leave(centreKey)} onMouseDown={startDrag(centreKey)} onClick={() => centre.kind === "note" && onSelect(centre.id)}>
           {centreSelected && <circle className="halo" cx={cx} cy={cy} r={17} />}
           <circle cx={cx} cy={cy} r={10} />
           <text x={cx} y={cy + 28} textAnchor="middle">

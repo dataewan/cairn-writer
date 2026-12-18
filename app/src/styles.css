@@ -306,6 +306,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .rings .node .halo { fill: var(--highlight-soft); stroke: var(--highlight); stroke-width: 2; }
 .rings .node.selected circle:not(.halo) { fill: var(--highlight); stroke: var(--highlight); }
 .rings .node.selected text { fill: var(--highlight); font-weight: 700; }
+.rings .edge-click { cursor: pointer; }
+.rings .edge-hit { stroke: transparent; stroke-width: 12; }
+.rings .edge-click:hover .edge { opacity: 1; stroke-width: 2.5; }
+.rings .drag-line { stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+.rings svg.drawing, .rings svg.drawing .node { cursor: crosshair; }
 .rings .edge.chosen { stroke: var(--highlight); opacity: 1; stroke-width: 2.5; }
 .rings .arrowhead.chosen { fill: var(--highlight); }
 .rings .more { fill: var(--muted); font-size: 11px; }
