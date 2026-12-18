@@ -9,13 +9,13 @@ const UNIT: Record<Direction, Point> = { left: { x: -1, y: 0 }, right: { x: 1, y
  * The nearest note from `from` in a direction: within 60° either side of it, preferring notes
  * straight ahead (a note off to the side counts as further away). Null at the edge.
  */
-export function nearestInDirection(points: Point[], from: number, dir: Direction): number | null {
+export function nearestInDirection(points: Point[], from: number, dir: Direction, allowed: (i: number) => boolean = () => true): number | null {
   const u = UNIT[dir];
   const p = points[from];
   let best: number | null = null;
   let bestScore = Infinity;
   points.forEach((q, i) => {
-    if (i === from) return;
+    if (i === from || !allowed(i)) return;
     const dx = q.x - p.x;
     const dy = q.y - p.y;
     const ahead = dx * u.x + dy * u.y;

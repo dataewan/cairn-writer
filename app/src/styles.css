@@ -335,6 +335,25 @@ body.resizing { cursor: col-resize; user-select: none; }
 .landscape .discover { display: flex; gap: 4px; margin-left: 12px; }
 .landscape .dot.found .halo { fill: none; stroke: var(--highlight); stroke-width: 2; }
 .landscape .dot.found circle:not(.halo) { opacity: 1; }
+.landscape svg.dated .dot.undated { opacity: 0.08; }
+.landscape svg.dated .dot.undated .halo { display: none; }
+.timeline { flex-shrink: 0; border-top: 1px solid var(--line); background: var(--panel); padding: 6px 12px 4px; user-select: none; }
+.timeline-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.timeline-head .spacer { flex: 1; text-align: right; }
+.timeline-plot { position: relative; cursor: crosshair; }
+.timeline-plot svg { display: block; overflow: visible; }
+.timeline .bar { fill: var(--accent); }
+.timeline .bar.out { fill: var(--muted); opacity: 0.35; }
+.timeline .bar.hovered { fill: var(--highlight); opacity: 1; }
+.timeline-range { fill: var(--accent); opacity: 0.1; }
+.timeline-base { stroke: var(--line); }
+.timeline-periods { position: relative; height: 18px; margin-top: 2px; }
+.timeline-periods .period { position: absolute; top: 0; height: 100%; padding: 0; overflow: hidden; white-space: nowrap; font-size: 10px; line-height: 16px; color: var(--muted); background: none; border: none; border-left: 1px solid var(--line); border-radius: 0; cursor: pointer; text-align: left; text-indent: 3px; }
+.timeline-periods.years .period { font-size: 11px; color: var(--text); }
+.timeline-periods .period.empty { opacity: 0.5; }
+.timeline-periods .period:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); }
+.timeline-periods .period.on { background: var(--accent); color: var(--bg); }
+.timeline-tip { position: absolute; top: -26px; padding: 2px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; pointer-events: none; color: var(--text); }
 .landscape .drag-line { stroke: var(--accent); stroke-width: 2; pointer-events: none; }
 .landscape .link-line { stroke: var(--muted); stroke-width: 1; opacity: 0.5; pointer-events: none; }
 .landscape .pair-line { stroke: var(--highlight); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }

@@ -5,6 +5,8 @@ import Resizer from "../Resizer";
 import Shortcuts from "../Shortcuts";
 import { Preview } from "../map/MapView";
 import { CACHE, cacheLayout, cachedLayout, centred, project, savedLayout, type Laid, type Point } from "./project";
+import Timeline from "./Timeline";
+import { parseCreated } from "./dates";
 import { extendLayout, nearestInDirection, newShare, placeTitles, type Direction } from "./place";
 
 /** Past this share of new notes, the landscape is laid out afresh rather than added to. */
@@ -105,6 +107,9 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
   const [joined, setJoined] = useState<Set<string>>(new Set());
   /** Links made by dragging while here, as "from>to", so they show and aren't made twice. */
   const [added, setAdded] = useState<Set<string>>(new Set());
+  /** The dates the landscape is filtered to, and the notes of the timeline's bar under the pointer. */
+  const [dates, setDates] = useState<[number, number] | null>(null);
+  const [timeLit, setTimeLit] = useState<Set<number> | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string | null>(here);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -186,6 +191,9 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
     );
     return set;
   }, [ready, index]);
+  const times = useMemo(() => (ready ? ready.notes.map((n) => parseCreated(n.created)) : []), [ready]);
+  /** Whether a note is in the dates chosen on the timeline (every note is, with none chosen). */
+  const inDates = (i: number) => !dates || (times[i] !== null && times[i]! >= dates[0] && times[i]! < dates[1]);
   const linked = (a: number, b: number) => links.has(`${Math.min(a, b)}-${Math.max(a, b)}`);
   /** Each note's linked notes, either way. */
   const neighbours = useMemo(() => {
@@ -281,7 +289,7 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
     const points = ready.laid.points;
     const from = (selected ? index.get(selected) : undefined) ?? (here ? index.get(here) : undefined) ?? null;
     // With nothing selected, start from the open note, or the biggest topic's most typical note.
-    const to = from === null ? (ready.laid.topics[0]?.central ?? 0) : nearestInDirection(points, from, dir);
+    const to = from === null ? (ready.laid.topics[0]?.central ?? 0) : nearestInDirection(points, from, dir, inDates);
     if (to === null || to < 0) return;
     setSelected(ready.notes[to].id);
     const at = screen(points[to]);
@@ -414,6 +422,7 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
     let best: string | null = null;
     let bestDistance = HIT_RADIUS;
     state.laid.points.forEach((p, i) => {
+      if (!inDates(i)) return;
       const at = screen(p);
       const d = Math.hypot(at.x - px, at.y - py);
       if (d <= bestDistance) [bestDistance, best] = [d, state.notes[i].id];
@@ -444,7 +453,7 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
     if (state.kind !== "ready" || view.k < TITLES_AT) return [];
     const dots = state.laid.points
       .map((p, i) => ({ i, ...screen(p) }))
-      .filter((d) => d.x > -150 && d.y > -10 && d.x < size.w && d.y < size.h + 10 && state.notes[d.i].id !== hovered && !current?.pair?.includes(d.i));
+      .filter((d) => d.x > -150 && d.y > -10 && d.x < size.w && d.y < size.h + 10 && state.notes[d.i].id !== hovered && !current?.pair?.includes(d.i) && inDates(d.i));
     const rank = (i: number) => (state.notes[i].id === selected ? 2 : state.notes[i].id === here ? 1 : 0);
     dots.sort((a, b) => rank(b.i) - rank(a.i) || neighbours[b.i].length - neighbours[a.i].length);
     const taken = shown.map((l) => ({ x: l.at.x - 14, y: l.at.y - 14, w: l.name.length * 7 + 20, h: 18 }));
@@ -500,7 +509,7 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
             <svg
               width={size.w}
               height={size.h}
-              className={[lit !== null || tabbed !== null || current?.topics.length ? "lit" : "", hovered ? "pointing" : ""].join(" ")}
+              className={[lit !== null || tabbed !== null || timeLit || current?.topics.length ? "lit" : "", dates ? "dated" : "", hovered ? "pointing" : ""].join(" ")}
               onMouseMove={(e) => !drag.current?.moved && setHovered(nearestDot(e))}
               onMouseLeave={() => setHovered(null)}
               onClick={(e) => {
@@ -554,9 +563,9 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
                 const topic = state.laid.of[i];
                 // The biggest topics have colours of their own; the rest share a neutral ink, and loners are hollow.
                 const colour = topic < 0 ? "loner" : topic < COLOURS ? `t${topic + 1}` : "other";
-                const inLit = topic === lit || (lit === null && (topic === tabbed || !!current?.topics.includes(topic)));
+                const inLit = timeLit ? timeLit.has(i) : topic === lit || (lit === null && (topic === tabbed || !!current?.topics.includes(topic)));
                 const inFound = !!current && current.notes.length <= 2 && current.notes.includes(i);
-                const cls = ["dot", colour, inLit ? "in-lit" : "", inFound ? "found" : "", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", n.id === hovered ? "hovered" : "", shelf.has(n.id) ? "shelved" : ""].join(" ");
+                const cls = ["dot", colour, inLit ? "in-lit" : "", inFound ? "found" : "", n.private ? "private" : "", n.id === here ? "here" : "", n.id === selected ? "selected" : "", n.id === hovered ? "hovered" : "", inDates(i) ? "" : "undated", shelf.has(n.id) ? "shelved" : ""].join(" ");
                 return (
                   <g
                     key={n.id}
@@ -642,6 +651,7 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
           emptyHint="Hover a dot for its title; scroll to zoom, drag to move"
         />
       </div>
+      {state.kind === "ready" && <Timeline times={times} filter={dates} onFilter={setDates} onHover={(notes) => setTimeLit(notes ? new Set(notes) : null)} />}
     </div>
   );
 }
