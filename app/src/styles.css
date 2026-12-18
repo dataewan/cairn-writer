@@ -9,6 +9,8 @@
   --accent-soft: #d9e7e0;
   --private: #f3ead8;
   --danger: #a8432f;
+  --highlight: #c47a12;
+  --highlight-soft: #f6e2c2;
   color-scheme: light dark;
 }
 
@@ -24,6 +26,8 @@
     --accent-soft: #2f453c;
     --private: #3a3528;
     --danger: #e08a74;
+    --highlight: #f0b35a;
+    --highlight-soft: #4a3a22;
   }
 }
 
@@ -221,8 +225,10 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 /* Resizable panel */
 .app.with-panel { grid-template-columns: 44px var(--panel-width, 300px) minmax(420px, 1fr); }
 .panel { position: relative; }
-.resizer { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 5; }
+.resizer { position: absolute; top: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 5; }
 .resizer:hover, body.resizing .resizer { background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
+.resizer.right { right: -4px; }
+.resizer.left { left: -5px; }
 body.resizing { cursor: col-resize; user-select: none; }
 
 /* Ask results as lozenges */
@@ -270,3 +276,46 @@ body.resizing { cursor: col-resize; user-select: none; }
 .cm-tooltip-lint .cm-diagnosticSource { color: var(--muted); font-size: 11px; opacity: 1; }
 .cm-tooltip-lint .cm-diagnosticAction { background: var(--accent-soft); color: var(--accent); border-radius: 5px; padding: 1px 7px; font: 12px -apple-system, sans-serif; margin: 4px 6px 0 0; }
 .cm-tooltip-lint .cm-diagnosticAction:hover { background: var(--accent); color: var(--bg); }
+
+/* Map */
+.map { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.map-body { flex: 1; display: flex; min-height: 0; }
+.map-canvas { flex: 1; position: relative; min-width: 0; display: flex; flex-direction: column; }
+.rings { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+.rings svg { display: block; user-select: none; }
+.rings .edge { stroke: var(--muted); }
+.rings .edge.linked { stroke: var(--accent); stroke-width: 1.5; }
+.rings .edge.similar { stroke-dasharray: 3 4; opacity: 0.45; }
+.rings .edge.lit { opacity: 1; stroke-width: 2.5; }
+.rings .arrowhead { fill: var(--accent); }
+.rings .node { cursor: pointer; }
+.rings .node circle { fill: var(--card); stroke: var(--muted); stroke-width: 1.5; }
+.rings .node.linked circle { fill: var(--accent); stroke: var(--accent); }
+.rings .node.centre circle { fill: var(--text); stroke: var(--text); }
+.rings .node.private circle { stroke-dasharray: 2 2; }
+.rings .node text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+.rings .node.similar text { fill: var(--muted); }
+.rings .node.centre text { font-weight: 600; font-size: 13px; }
+.rings .node.hovered text { fill: var(--accent); }
+.rings .node .halo { fill: var(--highlight-soft); stroke: var(--highlight); stroke-width: 2; }
+.rings .node.selected circle:not(.halo) { fill: var(--highlight); stroke: var(--highlight); }
+.rings .node.selected text { fill: var(--highlight); font-weight: 700; }
+.rings .edge.chosen { stroke: var(--highlight); opacity: 1; stroke-width: 2.5; }
+.rings .arrowhead.chosen { fill: var(--highlight); }
+.rings .more { fill: var(--muted); font-size: 11px; }
+.map-empty { position: absolute; inset: auto 0 24px; text-align: center; }
+.trail { padding: 6px 16px; border-top: 1px solid var(--line); font-size: 12px; white-space: nowrap; overflow-x: auto; }
+.trail button { color: var(--muted); padding: 0; }
+.trail button:hover, .trail button.on { color: var(--accent); }
+.trail button.on { font-weight: 600; }
+.map-preview { position: relative; width: var(--preview-width, 340px); flex-shrink: 0; border-left: 3px solid var(--highlight); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.map-preview .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; }
+.map-preview.private { background: var(--private); }
+.map-preview h3 { margin: 0; font-size: 15px; color: var(--highlight); }
+.map-preview.empty { border-left-color: var(--line); }
+.map-preview .date { margin: 2px 0 8px; color: var(--muted); font-size: 11px; }
+.map-preview .buttons { display: flex; gap: 6px; margin-bottom: 10px; }
+.map-preview .buttons button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 5px; font-size: 12px; }
+.map-preview .buttons button:hover { color: var(--accent); border-color: var(--accent); }
+.map-preview .body { font: 15px/1.6 "Iowan Old Style", Georgia, serif; }
+.map-preview .body :first-child { margin-top: 0; }

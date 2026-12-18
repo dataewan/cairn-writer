@@ -240,6 +240,8 @@ The Map takes over the editor area for a while, because a picture needs room. Th
 
 *Shelve* works as on note cards, so finds can be kept for later.
 
+Keys: ← → go round a ring, ↑ steps out (centre → inner → the nearest similar note) and ↓ steps in. Enter centres on the selected note, or opens it if it's the centre already. S shelves it.
+
 ### What goes
 
 - **⌘P becomes full-text search:** title matches first, then notes whose text matches (every word must match, as in Explore), with a snippet. It uses the existing `search` command.

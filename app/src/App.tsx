@@ -10,11 +10,14 @@ import { useCaptures } from "./captures";
 import CaptureView from "./views/CaptureView";
 import { formatNoteTime, noteTime } from "./dates";
 import QuickOpen, { type Openable } from "./QuickOpen";
+import Resizer from "./Resizer";
 import Editor, { type EditorApi } from "./editor/Editor";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
 import { follow } from "./links";
-import { useRelated } from "./related";
-import ActivityBar, { VIEWS, type View } from "./views/ActivityBar";
+import { linkedIds, sectionQuery, useRelated } from "./related";
+import MapView from "./map/MapView";
+import type { Centre } from "./map/trail";
+import ActivityBar, { MAP_KEY, VIEWS, type View } from "./views/ActivityBar";
 import DraftsView, { type Recent } from "./views/DraftsView";
 import ExploreView from "./views/ExploreView";
 import OutlineView from "./views/OutlineView";
@@ -81,6 +84,8 @@ export default function App() {
   const [newNote, setNewNote] = useState<{ mode: "link" | "open"; selection: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState<number>(stored(PANEL_WIDTH, 300));
+  /** Where the Map started, while it's showing in place of the editor. */
+  const [map, setMap] = useState<Centre | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   // The editor reads notes through a ref so new notes show up without rebuilding it.
@@ -119,6 +124,8 @@ export default function App() {
   };
 
   const show = (target: ipc.Target) => {
+    // Opening anything (⌘P, a panel, a link) leaves the Map.
+    setMap(null);
     if (opened?.path === target.path) return;
     const from = here();
     setHistory((h) => visit(h, from, { path: target.path, note: target.note, pos: 0 }));
@@ -141,15 +148,24 @@ export default function App() {
     go(result.place);
   };
 
-  /** Clicking the open view's icon hides the panel; any other icon switches to it. */
-  const chooseView = (v: View) =>
+  /**
+   * Clicking the open view's icon hides the panel; any other icon switches to it. From the Map,
+   * any icon goes back to the editor with that view.
+   */
+  const chooseView = (v: View) => {
+    if (map) {
+      setMap(null);
+      return showView(v);
+    }
     setView((current) => {
       const next = current === v ? null : v;
       if (next) store(LAST_VIEW, next);
       return next;
     });
+  };
   const togglePanel = () => setView((current) => (current ? null : storedView(false)));
   const showView = (v: View) => {
+    setMap(null);
     setView(v);
     store(LAST_VIEW, v);
   };
@@ -174,8 +190,17 @@ export default function App() {
     say(`Shelved “${note.title}”`);
   };
 
-  const keys = useRef({ navigate, togglePanel, showView, shelveHere });
-  keys.current = { navigate, togglePanel, showView, shelveHere };
+  /** Shows the Map around the open note, or the open draft's section; or goes back to the editor. */
+  const toggleMap = () => {
+    if (map) return setMap(null);
+    if (!opened) return say("Open a note or draft to see its map");
+    const draft = draftName(opened.path);
+    if (opened.note && !draft) setMap({ kind: "note", id: opened.note });
+    else setMap({ kind: "draft", title: draft ?? opened.path, text: sectionQuery(context.section, context.doc), links: linkedIds(context.doc) });
+  };
+
+  const keys = useRef({ navigate, togglePanel, showView, shelveHere, toggleMap });
+  keys.current = { navigate, togglePanel, showView, shelveHere, toggleMap };
 
   // App-wide shortcuts. The editor lets these through (it handles ⌘[ and ⌘] itself).
   useEffect(() => {
@@ -187,6 +212,11 @@ export default function App() {
       const view = e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey ? VIEWS.find((v) => e.code === `Digit${v.key}`) : undefined;
       if (view) {
         k.showView(view.id);
+        e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.code === `Digit${MAP_KEY}`) {
+        k.toggleMap();
         e.preventDefault();
         return;
       }
@@ -314,19 +344,22 @@ export default function App() {
   const viewLabel = VIEWS.find((v) => v.id === view)?.label;
 
   return (
-    <div className={view ? "app with-panel" : "app"} style={{ "--panel-width": `${panelWidth}px` } as React.CSSProperties}>
+    <div className={view && !map ? "app with-panel" : "app"} style={{ "--panel-width": `${panelWidth}px` } as React.CSSProperties}>
       <ActivityBar
-        active={view}
+        active={map ? null : view}
         busy={[
           ...(asks.jobs.some((j) => j.status === "running") ? (["ask"] as View[]) : []),
           ...(captures.captures.some((c) => c.status === "running" || c.status === "ready") ? (["capture"] as View[]) : []),
         ]}
         onChoose={chooseView}
+        map={!!map}
+        onMap={toggleMap}
         onQuickOpen={() => setQuickOpen(true)}
       />
-      {view && (
+      {/* The Map is a mode of its own: the panel hides while it shows, and comes back after. */}
+      {view && !map && (
         <aside className="panel">
-          <Resizer width={panelWidth} onChange={setPanelWidth} />
+          <Resizer edge="right" width={panelWidth} reset={300} onChange={setPanelWidth} onDone={(w) => store(PANEL_WIDTH, w)} />
           <header className="panel-head">
             <h2>{viewLabel}</h2>
             <button className="close" title="Hide panel (⌘\)" onClick={() => chooseView(view)}>
@@ -386,7 +419,22 @@ export default function App() {
           )}
         </aside>
       )}
-      <main className="writing">
+      {map && (
+        <main className="writing">
+          <MapView
+            start={map}
+            notes={notesById}
+            shelf={shelf}
+            onOpen={(note) => {
+              setMap(null);
+              openNote(note);
+            }}
+            onClose={() => setMap(null)}
+          />
+        </main>
+      )}
+      {/* Hidden rather than closed while the Map shows, so the editor comes back as it was. */}
+      <main className="writing" style={map ? { display: "none" } : undefined}>
         {error && (
           <div className="error banner" onClick={() => setError(null)}>
             {error}
@@ -480,7 +528,10 @@ export default function App() {
 }
 
 const SHORTCUTS: [string, string][] = [
-  ["⌘P", "open a note or draft"],
+  ["⌘P", "find a note or draft by title or text"],
+  [`⌃⌥${MAP_KEY}`, "Map: the open note's links and similar notes (Esc to come back)"],
+  ["on the Map: ← → ↑ ↓", "round a ring; out and in between rings"],
+  ["on the Map: Enter  S", "centre on the note (open it if it's the centre); shelve it"],
   ["⌃⌥1 … ⌃⌥7", "Drafts, Outline, Explore, Related, Ask Claude, Shelf, Capture"],
   ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
   ["⌘\\", "show or hide the side panel"],
@@ -502,27 +553,3 @@ const SHORTCUTS: [string, string][] = [
   ["drag the panel's edge", "resize it"],
   ["⌘S", "save (it also saves as you type)"],
 ];
-
-/** The panel's right edge: drag to resize it. The width is remembered. */
-function Resizer({ width, onChange }: { width: number; onChange: (w: number) => void }) {
-  const start = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const x0 = e.clientX;
-    const w0 = width;
-    let last = w0;
-    const move = (m: PointerEvent) => {
-      last = Math.min(700, Math.max(220, w0 + m.clientX - x0));
-      onChange(last);
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      document.body.classList.remove("resizing");
-      store(PANEL_WIDTH, last);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    document.body.classList.add("resizing");
-  };
-  return <div className="resizer" onPointerDown={start} onDoubleClick={() => (onChange(300), store(PANEL_WIDTH, 300))} title="Drag to resize · double-click to reset" />;
-}
