@@ -234,13 +234,13 @@ The Map takes over the editor area for a while, because a picture needs room. Th
 
 | Goal | On the Map |
 |---|---|
-| a) connect | Select a dashed note and press *Link*. The line turns solid. |
+| a) connect | Select a dashed note and press *Link* (or L). The line turns solid. Centred on the draft you were editing, the link goes in at the editor's cursor; centred on a note, it's added to the end of that note as a list item (`- [title](./id.md)`), so links added this way collect together. |
 | b) find | Click a note to preview it; *Centre here* (or double-click) makes it the centre. A trail of centres shows at the bottom, with ← → to go back and forward. |
 | c) read and edit | The preview on the right shows the selected note's text. *Open* edits it. |
 
 *Shelve* works as on note cards, so finds can be kept for later.
 
-Keys: ← → go round a ring, ↑ steps out (centre → inner → the nearest similar note) and ↓ steps in. Enter centres on the selected note, or opens it if it's the centre already. S shelves it.
+Keys: ← → go round a ring, ↑ steps out (centre → inner → the nearest similar note) and ↓ steps in. Enter centres on the selected note, or opens it if it's the centre already. S shelves it, and L links it.
 
 ### What goes
 
@@ -262,5 +262,4 @@ Keys: ← → go round a ring, ↑ steps out (centre → inner → the nearest s
 
 ### Open questions
 
-- **Where Link writes.** Centred on the draft or note you were editing, *Link* inserts at the editor cursor, as now. After wandering to another centre, it could append a link line to the end of the centre note, or be unavailable. Try appending first?
 - **Later, if rings feel too thin:** links between the neighbours themselves (to show clusters and bridges), "bridge" notes one step sideways, highlighting notes not opened for a long time, and a whole-vault map.

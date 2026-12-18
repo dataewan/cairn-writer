@@ -5,7 +5,8 @@ import type { Shelf } from "../shelf";
 import Resizer from "../Resizer";
 import { layout, type Place } from "./layout";
 import { moveSelection, type Move } from "./keys";
-import { centreOn, current, moveTo, startTrail, type Centre, type Trail } from "./trail";
+import { centreOn, current, moveTo, same, startTrail, type Centre, type Trail } from "./trail";
+import { appendLink } from "./append";
 
 const md = new MarkdownIt({ linkify: true });
 
@@ -38,6 +39,12 @@ type Props = {
   /** Leaves the Map and opens the note in the editor. */
   onOpen: (note: ipc.NoteSummary) => void;
   onClose: () => void;
+  /** Links a note at the editor's cursor, in the draft the Map started from. */
+  onLinkInEditor: (note: ipc.NoteSummary) => void;
+  /** Rewrites the end of the note open in the editor (the one the Map started from). */
+  onRewriteEditor: (f: (doc: string) => string) => void;
+  /** A brief message. */
+  onSay: (text: string) => void;
 };
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: ipc.Neighbourhood };
@@ -49,13 +56,15 @@ const short = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS
  * unlinked notes on an outer ring. Click a note to preview it; double-click, or Centre here,
  * to move the Map onto it.
  */
-export default function MapView({ start, notes, shelf, onOpen, onClose }: Props) {
+export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkInEditor, onRewriteEditor, onSay }: Props) {
   const [trail, setTrail] = useState<Trail>(() => startTrail(start));
   const centre = current(trail);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [selected, setSelected] = useState<string | null>(centre.kind === "note" ? centre.id : null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [previewWidth, setPreviewWidth] = useState(storedWidth);
+  /** Bumped to fetch the neighbourhood again after linking. */
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +76,7 @@ export default function MapView({ start, notes, shelf, onOpen, onClose }: Props)
     return () => {
       cancelled = true;
     };
-  }, [centre, notes]);
+  }, [centre, notes, version]);
 
   const centreTo = (id: string) => {
     setTrail((t) => centreOn(t, { kind: "note", id }));
@@ -100,11 +109,50 @@ export default function MapView({ start, notes, shelf, onOpen, onClose }: Props)
 
   const shelve = () => selected && shelf.toggle(selected);
 
+  /**
+   * Linking adds the link to the end of the centre note (through the editor if it's open there,
+   * so unsaved edits are kept); in a draft, it goes in at the editor's cursor.
+   */
+  const inEditor = same(centre, start);
+  const atCursor = inEditor && centre.kind === "draft";
+  const centreName = centre.kind === "note" ? (notes.get(centre.id)?.title ?? centre.id) : centre.title;
+  const linkedOut = (id: string) => !!data?.linked.some((l) => l.id === id && l.out);
+
+  const link = async () => {
+    const note = selected ? notes.get(selected) : undefined;
+    if (!note || note.id === centreId) return;
+    if (linkedOut(note.id)) return onSay(`“${centreName}” already links to “${note.title}”`);
+    if (atCursor) {
+      onLinkInEditor(note);
+      onSay(`Linked “${note.title}” at the cursor in “${centreName}”`);
+      // A draft's links come from the Map's start, so add this one there too.
+      setTrail((t) => ({ ...t, centres: t.centres.map((c, i) => (i === t.index && c.kind === "draft" ? { ...c, links: [...c.links, note.id] } : c)) }));
+      return;
+    }
+    if (inEditor) {
+      onRewriteEditor((doc) => appendLink(doc, note.id, note.title));
+      onSay(`Added a link to “${note.title}” at the end of “${centreName}”`);
+      // Fetch again once the editor has saved.
+      window.setTimeout(() => setVersion((v) => v + 1), 1000);
+      return;
+    }
+    const target = centreId ? notes.get(centreId) : undefined;
+    if (!target) return;
+    try {
+      const text = await ipc.readFile(target.path);
+      await ipc.writeFile(target.path, appendLink(text, note.id, note.title), text);
+      onSay(`Added a link to “${note.title}” at the end of “${centreName}”`);
+      setVersion((v) => v + 1);
+    } catch (e) {
+      onSay(String(e) === "conflict" ? `“${centreName}” changed just then; try again` : String(e));
+    }
+  };
+
   // While the Map is open it has the keyboard: arrows move round and between the rings, Enter
   // centres or opens, S shelves, Esc leaves, and ⌘[ ⌘] move along the trail instead of the
   // editor's history.
-  const keys = useRef({ step, onClose, move, enter, shelve });
-  keys.current = { step, onClose, move, enter, shelve };
+  const keys = useRef({ step, onClose, move, enter, shelve, link });
+  keys.current = { step, onClose, move, enter, shelve, link };
   useEffect(() => {
     const arrows: Record<string, Move> = { ArrowRight: "clockwise", ArrowLeft: "anticlockwise", ArrowUp: "out", ArrowDown: "in" };
     const onKey = (e: KeyboardEvent) => {
@@ -116,6 +164,7 @@ export default function MapView({ start, notes, shelf, onOpen, onClose }: Props)
       else if (plain && !e.shiftKey && arrows[e.key]) k.move(arrows[e.key]);
       else if (plain && e.key === "Enter") k.enter();
       else if (plain && e.key.toLowerCase() === "s") k.shelve();
+      else if (plain && e.key.toLowerCase() === "l") k.link();
       else return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -179,6 +228,9 @@ export default function MapView({ start, notes, shelf, onOpen, onClose }: Props)
           shelf={shelf}
           onOpen={onOpen}
           onCentre={centreTo}
+          linked={selected ? linkedOut(selected) : false}
+          linkHint={atCursor ? `Link it at the cursor in “${centreName}” (L)` : `Add a link to it at the end of “${centreName}” (L)`}
+          onLink={link}
         />
       </div>
     </div>
@@ -301,9 +353,13 @@ type PreviewProps = {
   shelf: Shelf;
   onOpen: (note: ipc.NoteSummary) => void;
   onCentre: (id: string) => void;
+  /** The centre already links to this note. */
+  linked: boolean;
+  linkHint: string;
+  onLink: () => void;
 };
 
-function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre }: PreviewProps) {
+function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, linkHint, onLink }: PreviewProps) {
   const [body, setBody] = useState<string | null>(null);
   useEffect(() => {
     setBody(null);
@@ -341,6 +397,11 @@ function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre }: PreviewPr
           <button onClick={() => onOpen(note)} title={isCentre ? "Edit it (Enter)" : "Edit it"}>
             Open
           </button>
+          {!isCentre && (
+            <button onClick={onLink} disabled={linked} title={linked ? "Already linked from the centre" : linkHint}>
+              {linked ? "Linked" : "Link"}
+            </button>
+          )}
           {!isCentre && (
             <button onClick={() => onCentre(note.id)} title="Put this note in the middle (Enter, or double-click it)">
               Centre here

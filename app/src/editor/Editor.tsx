@@ -25,6 +25,8 @@ export type EditorApi = {
   linkAtCursor: () => string | null;
   insertLink: (id: string, title: string) => void;
   insert: (text: string) => void;
+  /** Rewrites the document with `f`, changing only the part that differs at the end (the cursor stays put). */
+  rewriteEnd: (f: (doc: string) => string) => void;
   /** Puts the cursor at the start of a 1-based line and scrolls to it. */
   gotoLine: (line: number) => void;
   /** Moves the section headed at a 1-based line past `steps` sibling sections. */
@@ -251,6 +253,16 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, o
     },
     linkAtCursor: () => (view.current ? noteLinkAtCursor(view.current.state) : null),
     insertLink: (id, title) => api.current?.insert(`[${title}](./${id}.md)`),
+    rewriteEnd: (f) => {
+      const v = view.current;
+      if (!v) return;
+      const doc = v.state.doc.toString();
+      const next = f(doc);
+      let from = 0;
+      while (from < doc.length && from < next.length && doc[from] === next[from]) from++;
+      if (from === doc.length && from === next.length) return;
+      v.dispatch({ changes: { from, to: doc.length, insert: next.slice(from) } });
+    },
     // An ordinary selection change, so a long jump is recorded in the back/forward history.
     gotoLine: (line) => {
       const v = view.current;

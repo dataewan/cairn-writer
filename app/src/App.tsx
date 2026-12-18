@@ -430,6 +430,9 @@ export default function App() {
               openNote(note);
             }}
             onClose={() => setMap(null)}
+            onLinkInEditor={linkNote}
+            onRewriteEditor={(f) => editor.current?.rewriteEnd(f)}
+            onSay={say}
           />
         </main>
       )}
@@ -531,7 +534,7 @@ const SHORTCUTS: [string, string][] = [
   ["⌘P", "find a note or draft by title or text"],
   [`⌃⌥${MAP_KEY}`, "Map: the open note's links and similar notes (Esc to come back)"],
   ["on the Map: ← → ↑ ↓", "round a ring; out and in between rings"],
-  ["on the Map: Enter  S", "centre on the note (open it if it's the centre); shelve it"],
+  ["on the Map: Enter  S  L", "centre on the note (open it if it's the centre); shelve it; link it"],
   ["⌃⌥1 … ⌃⌥7", "Drafts, Outline, Explore, Related, Ask Claude, Shelf, Capture"],
   ["Link, or drag a note card", "link it in the text (clicking its title opens it)"],
   ["⌘\\", "show or hide the side panel"],

@@ -319,3 +319,4 @@ body.resizing { cursor: col-resize; user-select: none; }
 .map-preview .buttons button:hover { color: var(--accent); border-color: var(--accent); }
 .map-preview .body { font: 15px/1.6 "Iowan Old Style", Georgia, serif; }
 .map-preview .body :first-child { margin-top: 0; }
+.map-preview .buttons button:disabled { opacity: 0.5; cursor: default; color: inherit; border-color: var(--line); }
