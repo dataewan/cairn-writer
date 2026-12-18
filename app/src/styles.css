@@ -335,6 +335,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .landscape .discover { display: flex; gap: 4px; margin-left: 12px; }
 .landscape .dot.found .halo { fill: none; stroke: var(--highlight); stroke-width: 2; }
 .landscape .dot.found circle:not(.halo) { opacity: 1; }
+.landscape .drag-line { stroke: var(--accent); stroke-width: 2; pointer-events: none; }
 .landscape .link-line { stroke: var(--muted); stroke-width: 1; opacity: 0.5; pointer-events: none; }
 .landscape .pair-line { stroke: var(--highlight); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .landscape .pair-hit { stroke: transparent; stroke-width: 14; cursor: pointer; }
@@ -349,6 +350,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .landscape .dot.here circle:not(.halo) { fill: var(--text); opacity: 1; }
 .landscape .dot.selected circle:not(.halo) { fill: var(--highlight); opacity: 1; }
 .landscape .dot.selected .halo { stroke: var(--highlight); stroke-width: 2; }
+.landscape .dot-title { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
 .landscape .dot-label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
 .trail { padding: 6px 16px; border-top: 1px solid var(--line); font-size: 12px; white-space: nowrap; overflow-x: auto; }
 .trail button { color: var(--muted); padding: 0; }

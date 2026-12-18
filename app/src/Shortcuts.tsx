@@ -61,6 +61,7 @@ const LANDSCAPE: List = [
   ["← → ↑ ↓ or h l k j", "the nearest note that way"],
   ["Tab  ⇧Tab", "the next or previous topic, biggest first"],
   ["scroll  drag", "zoom; move around"],
+  ["drag from a dot to another", "link the first to the second"],
   ["+ −  0", "zoom in, out; see the whole vault"],
   ["click  double-click", "make it the open note, and read it alongside; go to it in the editor"],
   ["d  ⇧D", "the next or previous discovery: loners, bridges, strangers, islands (chosen at the top)"],

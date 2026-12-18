@@ -5,10 +5,16 @@ import Resizer from "../Resizer";
 import Shortcuts from "../Shortcuts";
 import { Preview } from "../map/MapView";
 import { CACHE, cacheLayout, cachedLayout, centred, project, savedLayout, type Laid, type Point } from "./project";
-import { extendLayout, nearestInDirection, newShare, type Direction } from "./place";
+import { extendLayout, nearestInDirection, newShare, placeTitles, type Direction } from "./place";
 
 /** Past this share of new notes, the landscape is laid out afresh rather than added to. */
 const REDRAW_AT = 0.2;
+/** Zoomed in this far, dots get their titles where there's room. */
+const TITLES_AT = 2;
+/** Titles beside dots are cut to this many characters. */
+const TITLE_CHARS = 28;
+const short = (title: string) => (title.length > TITLE_CHARS ? `${title.slice(0, TITLE_CHARS - 1).trimEnd()}…` : title);
+
 /** How long a selection must stay put before it becomes the open note. */
 const SETTLE_MS = 300;
 /** How near the pointer must be to a dot, in pixels, to hover or click it. */
@@ -97,6 +103,8 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
   const [step, setStep] = useState(0);
   /** Stranger pairs linked while here, so they show as linked without reloading. */
   const [joined, setJoined] = useState<Set<string>>(new Set());
+  /** Links made by dragging while here, as "from>to", so they show and aren't made twice. */
+  const [added, setAdded] = useState<Set<string>>(new Set());
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string | null>(here);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -187,8 +195,15 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
       out[a].push(b);
       out[b].push(a);
     }
+    // Links made by dragging, here.
+    for (const key of added) {
+      const [a, b] = key.split(">").map((id) => index.get(id));
+      if (a === undefined || b === undefined || out[a].includes(b)) continue;
+      out[a].push(b);
+      out[b].push(a);
+    }
     return out;
-  }, [ready, links]);
+  }, [ready, links, added, index]);
   const found = useMemo((): Found[] => {
     if (!ready || !kind) return [];
     const { notes, laid, names } = ready;
@@ -331,11 +346,19 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
   }, []);
 
   // Dragging the background moves the view; a click without moving clears the selection.
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  // Dragging from a dot draws a link to another dot instead (`from` is the note it started on).
+  const drag = useRef<{ x: number; y: number; moved: boolean; from?: number } | null>(null);
   const dragged = useRef(false);
+  /** The link being drawn: from a note to the pointer. */
+  const [drawing, setDrawing] = useState<{ from: number; x: number; y: number } | null>(null);
+  const pointer = (e: React.MouseEvent) => {
+    const rect = canvas.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
   const onMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
-    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+    const id = nearestDot(e);
+    drag.current = { x: e.clientX, y: e.clientY, moved: false, from: id ? index.get(id) : undefined };
   };
   const onMouseMove = (e: React.MouseEvent) => {
     const d = drag.current;
@@ -344,14 +367,35 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
     const dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 3) return;
     d.moved = true;
+    if (d.from !== undefined) {
+      setHovered(nearestDot(e));
+      return setDrawing({ from: d.from, ...pointer(e) });
+    }
     d.x = e.clientX;
     d.y = e.clientY;
     setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
   };
-  const onMouseUp = () => {
+  const onMouseUp = (e: React.MouseEvent) => {
+    const d = drag.current;
+    if (d?.moved && d.from !== undefined && ready) {
+      const id = nearestDot(e);
+      const to = id ? index.get(id) : undefined;
+      if (to !== undefined && to !== d.from) linkByDrag(ready.notes[d.from], ready.notes[to]);
+    }
     // The click that ends a drag comes after this, and shouldn't clear the selection.
-    dragged.current = !!drag.current?.moved;
+    dragged.current = !!d?.moved;
     drag.current = null;
+    setDrawing(null);
+  };
+  const onMouseLeave = () => {
+    drag.current = null;
+    setDrawing(null);
+  };
+
+  const linkByDrag = (from: ipc.LandscapeNote, to: ipc.LandscapeNote) => {
+    if (from.links.includes(to.id) || added.has(`${from.id}>${to.id}`)) return onSay(`“${from.title}” already links to “${to.title}”`);
+    onLinkNotes(from, to);
+    setAdded((a) => new Set(a).add(`${from.id}>${to.id}`));
   };
   const onWheel = (e: React.WheelEvent) => {
     const rect = canvas.current!.getBoundingClientRect();
@@ -394,6 +438,19 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
   // Big topics are always named; smaller ones as you zoom in.
   const shown = topicLabels.filter((l) => l.size * view.k >= 14);
 
+  // Zoomed in, dots get their titles where they fit: the selected and open notes first, then
+  // the most linked. Topic names and the hovered note's own label come before any of them.
+  const titles = (() => {
+    if (state.kind !== "ready" || view.k < TITLES_AT) return [];
+    const dots = state.laid.points
+      .map((p, i) => ({ i, ...screen(p) }))
+      .filter((d) => d.x > -150 && d.y > -10 && d.x < size.w && d.y < size.h + 10 && state.notes[d.i].id !== hovered && !current?.pair?.includes(d.i));
+    const rank = (i: number) => (state.notes[i].id === selected ? 2 : state.notes[i].id === here ? 1 : 0);
+    dots.sort((a, b) => rank(b.i) - rank(a.i) || neighbours[b.i].length - neighbours[a.i].length);
+    const taken = shown.map((l) => ({ x: l.at.x - 14, y: l.at.y - 14, w: l.name.length * 7 + 20, h: 18 }));
+    return placeTitles(dots, (i) => short(state.notes[i].title).length * 6 + 4, taken);
+  })();
+
   return (
     <div className="map landscape">
       <header className="pane-head">
@@ -427,7 +484,7 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
       </header>
       {help && <Shortcuts where="landscape" onClose={() => setHelp(false)} />}
       <div className="map-body" style={{ "--preview-width": `${previewWidth}px` } as React.CSSProperties}>
-        <div className="map-canvas landscape-canvas" ref={canvas} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseUp} onWheel={onWheel}>
+        <div className="map-canvas landscape-canvas" ref={canvas} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseLeave} onWheel={onWheel}>
           {state.kind === "loading" && (
             <p className="muted small map-empty">
               {state.stage}… {Math.round(state.progress * 100)}%
@@ -510,6 +567,11 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
                   </g>
                 );
               })}
+              {titles.map((t) => (
+                <text key={`n${t.i}`} className="dot-title" x={t.x} y={t.y + 11}>
+                  {short(state.notes[t.i].title)}
+                </text>
+              ))}
               {shown.map((l) => (
                 <g key={`t${l.i}`} className={`topic-label ${l.i < COLOURS ? `t${l.i + 1}` : "other"}`} onMouseEnter={() => setLit(l.i)} onMouseLeave={() => setLit((x) => (x === l.i ? null : x))}>
                   <title>{`${l.size} notes${l.more.length ? `; also ${l.more.join(", ")}` : ""}. Most typical: “${l.central?.title ?? ""}”`}</title>
@@ -528,6 +590,14 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
                     </text>
                   );
                 })}
+              {drawing &&
+                (() => {
+                  const from = screen(state.laid.points[drawing.from]);
+                  // The end snaps to the dot it would link to.
+                  const target = hovered ? index.get(hovered) : undefined;
+                  const to = target !== undefined && target !== drawing.from ? screen(state.laid.points[target]) : drawing;
+                  return <line className="drag-line" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+                })()}
               {label && (
                 <text className="dot-label" x={label.at.x + 8} y={label.at.y - 8}>
                   {label.note.title}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extendLayout, nearestInDirection, newShare } from "./place";
+import { extendLayout, nearestInDirection, newShare, placeTitles } from "./place";
 
 describe("moving between notes by keys", () => {
   const points = [
@@ -59,5 +59,18 @@ describe("keeping the layout as notes come and go", () => {
   it("says how much is new", () => {
     expect(newShare(["a", "b"], ["a", "b", "c", "d"])).toBe(0.5);
     expect(newShare(["a"], [])).toBe(0);
+  });
+});
+
+describe("titles beside dots", () => {
+  it("places titles in order, skipping any that would overlap", () => {
+    const dots = [
+      { i: 0, x: 0, y: 0 },
+      { i: 1, x: 20, y: 4 }, // overlaps 0's title
+      { i: 2, x: 0, y: 30 },
+      { i: 3, x: 200, y: 0 }, // under a topic name
+    ];
+    const placed = placeTitles(dots, () => 60, [{ x: 190, y: -10, w: 80, h: 20 }]);
+    expect(placed.map((p) => p.i)).toEqual([0, 2]);
   });
 });

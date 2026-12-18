@@ -79,3 +79,22 @@ export function newShare(savedIds: string[], ids: string[]): number {
   const was = new Set(savedIds);
   return ids.length ? ids.filter((id) => !was.has(id)).length / ids.length : 0;
 }
+
+/** A title to draw beside a dot, and its box on screen. */
+export type TitleBox = { i: number; x: number; y: number; w: number; h: number };
+
+/**
+ * Which dots get their title written beside them: in `order` (most wanted first), each one that
+ * fits without overlapping a title already placed or a box in `taken` (the topic names). A title
+ * starts just right of its dot; `width` says how wide it would be.
+ */
+export function placeTitles(dots: { i: number; x: number; y: number }[], width: (i: number) => number, taken: { x: number; y: number; w: number; h: number }[] = [], h = 14): TitleBox[] {
+  const placed: TitleBox[] = [];
+  const clash = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const d of dots) {
+    const box = { i: d.i, x: d.x + 6, y: d.y - h / 2, w: width(d.i), h };
+    if (taken.some((t) => clash(box, t)) || placed.some((p) => clash(box, p))) continue;
+    placed.push(box);
+  }
+  return placed;
+}
