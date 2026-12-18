@@ -58,6 +58,8 @@ enum Index {
 struct App {
     vault: Mutex<Option<Vault>>,
     index: Mutex<Index>,
+    /// Vectors made for grouping notes by topic, for the Landscape. Built after `index`.
+    topics: Mutex<Index>,
     watcher: Mutex<Option<Debouncer<RecommendedWatcher, RecommendedCache>>>,
 }
 
@@ -107,6 +109,7 @@ fn set_vault(handle: AppHandle, app: State<App>, path: PathBuf) -> Res<VaultInfo
     *app.vault.lock().unwrap() = Some(vault);
     *app.watcher.lock().unwrap() = watch(&handle, &path).ok();
     *app.index.lock().unwrap() = Index::Building;
+    *app.topics.lock().unwrap() = Index::Building;
     reindex(&handle, path);
     Ok(info)
 }
@@ -196,6 +199,17 @@ fn reindex(handle: &AppHandle, root: PathBuf) {
             Err(e) => Index::Failed(e),
         };
         let _ = handle.emit("index-changed", ready);
+        // Then the Landscape's vectors, which nothing else waits on.
+        let topics = (|| {
+            let vault = Vault::load(&root).map_err(err)?;
+            let embedder = embedder();
+            let mut cache = Cache::open_for(None, cairn_core::embed::Embedder::model(&embedder), cairn_core::embed::Task::Clustering).map_err(err)?;
+            Embeddings::build(&vault, &embedder, &mut cache, |_, _| {}).map_err(err)
+        })();
+        *handle.state::<App>().topics.lock().unwrap() = match topics {
+            Ok(e) => Index::Ready(e),
+            Err(e) => Index::Failed(e),
+        };
     });
 }
 
@@ -289,6 +303,53 @@ fn neighbourhood(app: State<App>, id: Option<String>, text: Option<String>, link
             similar: n.similar.into_iter().map(|s| NearNote { note: summary(s.note), score: s.score, nearest: s.nearest.map(|i| i.as_str().to_string()) }).collect(),
             indexing,
         })
+    })
+}
+
+/// A note on the Landscape: its vector and what it links to.
+#[derive(Serialize)]
+struct LandscapeNote {
+    #[serde(flatten)]
+    note: NoteSummary,
+    /// The ids of the notes it links to.
+    links: Vec<String>,
+    vector: Vec<f32>,
+}
+
+#[derive(Serialize)]
+struct Landscape {
+    notes: Vec<LandscapeNote>,
+    /// The embeddings are still being built: try again shortly.
+    indexing: bool,
+}
+
+/// Every note with its embedding, for the Landscape. Notes without one yet are left out.
+#[tauri::command]
+fn landscape(app: State<App>) -> Res<Landscape> {
+    let index = app.topics.lock().unwrap();
+    let embeddings = match &*index {
+        Index::Ready(e) => e,
+        Index::Building => return Ok(Landscape { notes: vec![], indexing: true }),
+        Index::Failed(e) => return Err(e.clone()),
+    };
+    with_vault(&app, |v| {
+        let mut notes: Vec<_> = v
+            .notes()
+            .filter_map(|n| {
+                let vector = embeddings.vector(&n.id)?;
+                let mut links: Vec<String> = n.links.iter().filter_map(|l| match &l.target {
+                    cairn_core::LinkTarget::Note(id) if *id != n.id => Some(id.to_string()),
+                    _ => None,
+                }).collect();
+                links.sort();
+                links.dedup();
+                // Four decimals is plenty for laying out, and halves what crosses to the UI.
+                Some(LandscapeNote { note: summary(n), links, vector: vector.iter().map(|x| (x * 1e4).round() / 1e4).collect() })
+            })
+            .collect();
+        // A fixed order, so the same vault always lays out the same way.
+        notes.sort_by(|a, b| a.note.id.cmp(&b.note.id));
+        Ok(Landscape { notes, indexing: false })
     })
 }
 
@@ -521,7 +582,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(App { vault: Mutex::new(vault), index: Mutex::new(Index::Building), watcher: Mutex::new(None) })
+        .manage(App { vault: Mutex::new(vault), index: Mutex::new(Index::Building), topics: Mutex::new(Index::Building), watcher: Mutex::new(None) })
         .setup(|app| {
             let handle = app.handle().clone();
             let root = handle.state::<App>().vault.lock().unwrap().as_ref().map(|v| v.root.clone());
@@ -534,7 +595,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, search, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, landscape, search, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Writer");
 }

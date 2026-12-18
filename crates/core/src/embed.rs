@@ -78,9 +78,19 @@ impl Embedder for Ollama {
 }
 
 /// Vectors keyed by a hash of the text that was embedded, for one model.
+/// What a note's vector is for. nomic-embed-text makes different vectors for each, from a prefix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Task {
+    /// Finding notes like a piece of text: suggestions and the Map.
+    Search,
+    /// Grouping notes by topic: the Landscape. Notes about the same thing cluster more tightly.
+    Clustering,
+}
+
 pub struct Cache {
     path: PathBuf,
     model: String,
+    task: Task,
     vectors: HashMap<u64, Vec<f32>>,
 }
 
@@ -90,18 +100,27 @@ impl Cache {
     /// The cache file for `model` in `dir`, or the platform data folder
     /// (`~/Library/Application Support/cairn` on macOS) when `dir` is `None`.
     pub fn open(dir: Option<&Path>, model: &str) -> Result<Cache> {
+        Cache::open_for(dir, model, Task::Search)
+    }
+
+    /// The cache for one task's vectors. Each task has its own file, so neither evicts the other.
+    pub fn open_for(dir: Option<&Path>, model: &str, task: Task) -> Result<Cache> {
         let dir = match dir {
             Some(d) => d.to_path_buf(),
             None => dirs::data_dir().ok_or_else(|| Error::Embed("can't find a data folder for the cache".into()))?.join("cairn"),
         };
         let safe: String = model.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '_' }).collect();
-        let path = dir.join(format!("embeddings-{safe}.bin"));
+        let suffix = match task {
+            Task::Search => "",
+            Task::Clustering => "-clustering",
+        };
+        let path = dir.join(format!("embeddings-{safe}{suffix}.bin"));
         let vectors = match std::fs::File::open(&path) {
             // A cache that can't be read is rebuilt rather than treated as an error.
             Ok(f) => read_cache(&mut BufReader::new(f), model).unwrap_or_default(),
             Err(_) => HashMap::new(),
         };
-        Ok(Cache { path, model: model.to_string(), vectors })
+        Ok(Cache { path, model: model.to_string(), task, vectors })
     }
 
     /// Writes only the vectors for `keep`, so vectors for deleted or edited notes are dropped.
@@ -165,8 +184,12 @@ fn hash(text: &str) -> u64 {
 }
 
 /// What gets embedded for a note. nomic-embed-text expects a task prefix.
-fn document_text(model: &str, note: &Note, body: &str) -> String {
-    let prefix = if model.starts_with("nomic-embed") { "search_document: " } else { "" };
+fn document_text(model: &str, note: &Note, body: &str, task: Task) -> String {
+    let prefix = match (model.starts_with("nomic-embed"), task) {
+        (false, _) => "",
+        (true, Task::Search) => "search_document: ",
+        (true, Task::Clustering) => "clustering: ",
+    };
     format!("{prefix}{}\n\n{body}", note.title)
 }
 
@@ -196,7 +219,7 @@ impl Embeddings {
         let mut missing: Vec<(u64, String)> = Vec::new();
         for note in vault.notes() {
             let body = std::fs::read_to_string(&note.path).map_err(|source| Error::Io { path: note.path.clone(), source })?;
-            let text = document_text(&model, note, &body);
+            let text = document_text(&model, note, &body, cache.task);
             let h = hash(&text);
             keys.push((note.id.clone(), h));
             if !cache.vectors.contains_key(&h) && !missing.iter().any(|(m, _)| *m == h) {
@@ -248,6 +271,11 @@ impl Embeddings {
     }
 
     /// A note's embedding, if it has been indexed.
+    /// Every note's vector, for laying the whole vault out (the Landscape).
+    pub fn all(&self) -> impl Iterator<Item = (&NoteId, &[f32])> {
+        self.vectors.iter().map(|(id, v)| (id, v.as_slice()))
+    }
+
     pub fn vector(&self, id: &NoteId) -> Option<&[f32]> {
         self.vectors.get(id).map(Vec::as_slice)
     }
@@ -317,6 +345,24 @@ mod tests {
 
     fn id(vault: &Vault, q: &str) -> NoteId {
         vault.resolve(q).unwrap().id.clone()
+    }
+
+    #[test]
+    fn clustering_vectors_are_kept_apart_from_search_ones() {
+        let vault = fixture();
+        let dir = std::env::temp_dir().join(format!("cairn-embed-task-{}", std::process::id()));
+        let fake = Fake { calls: Cell::new(0) };
+        let n = vault.notes().count();
+        Embeddings::build(&vault, &fake, &mut Cache::open(Some(&dir), "nomic-embed-text").unwrap(), |_, _| {}).unwrap();
+        Embeddings::build(&vault, &fake, &mut Cache::open_for(Some(&dir), "nomic-embed-text", Task::Clustering).unwrap(), |_, _| {}).unwrap();
+        // Each task embeds every note once (different prefixes), into its own file...
+        assert_eq!(fake.calls.get(), 2 * n);
+        assert!(dir.join("embeddings-nomic-embed-text.bin").exists() && dir.join("embeddings-nomic-embed-text-clustering.bin").exists());
+        // ...and building either again reads its own cache, without evicting the other's.
+        Embeddings::build(&vault, &fake, &mut Cache::open(Some(&dir), "nomic-embed-text").unwrap(), |_, _| {}).unwrap();
+        Embeddings::build(&vault, &fake, &mut Cache::open_for(Some(&dir), "nomic-embed-text", Task::Clustering).unwrap(), |_, _| {}).unwrap();
+        assert_eq!(fake.calls.get(), 2 * n);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

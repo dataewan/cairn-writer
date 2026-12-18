@@ -59,4 +59,9 @@ export type Neighbourhood = { linked: LinkedNote[]; more_linked: number; similar
 export const neighbourhood = (centre: { id: string } | { text: string; links: string[] }, maxLinked: number, maxSimilar: number) =>
   invoke<Neighbourhood>("neighbourhood", { id: null, text: null, links: [], ...centre, maxLinked, maxSimilar });
 
+export type LandscapeNote = NoteSummary & { links: string[]; vector: number[] };
+export type Landscape = { notes: LandscapeNote[]; indexing: boolean };
+/** Every note with its embedding, for the Landscape. */
+export const landscape = () => invoke<Landscape>("landscape");
+
 export const onVaultChanged = (f: () => void): Promise<UnlistenFn> => listen("vault-changed", f);

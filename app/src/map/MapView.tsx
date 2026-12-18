@@ -354,7 +354,7 @@ function Rings({ centre, centreTitle, data, places, selected, hovered, onHover, 
   );
 }
 
-type PreviewProps = {
+export type PreviewProps = {
   resizer: React.ReactNode;
   note: ipc.NoteSummary | undefined;
   isCentre: boolean;
@@ -365,9 +365,14 @@ type PreviewProps = {
   linked: boolean;
   linkHint: string;
   onLink: () => void;
+  /** The button that moves the Map onto the note (the Landscape opens the Map there instead). */
+  centreLabel?: string;
+  centreHint?: string;
+  /** Shown before a note is picked. */
+  emptyHint?: string;
 };
 
-function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, linkHint, onLink }: PreviewProps) {
+export function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, linkHint, onLink, centreLabel = "Centre here", centreHint = "Put this note in the middle (Enter, or double-click it)", emptyHint = "Or use the keys: ← → (h l) round a ring, ↑ ↓ (k j) out and in" }: PreviewProps) {
   const [body, setBody] = useState<string | null>(null);
   useEffect(() => {
     setBody(null);
@@ -386,7 +391,7 @@ function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, lin
     return (
       <aside className="map-preview empty muted small">
         {resizer}
-        <div className="scroll" title="Or use the keys: ← → (h l) round a ring, ↑ ↓ (k j) out and in">
+        <div className="scroll" title={emptyHint}>
           Click a note to read it here
         </div>
       </aside>
@@ -411,8 +416,8 @@ function Preview({ resizer, note, isCentre, shelf, onOpen, onCentre, linked, lin
             </button>
           )}
           {!isCentre && (
-            <button onClick={() => onCentre(note.id)} title="Put this note in the middle (Enter, or double-click it)">
-              Centre here
+            <button onClick={() => onCentre(note.id)} title={centreHint}>
+              {centreLabel}
             </button>
           )}
           <button onClick={() => shelf.toggle(note.id)} title={shelved ? "Take off the shelf (⇧S)" : "Keep on the shelf (⇧S)"}>

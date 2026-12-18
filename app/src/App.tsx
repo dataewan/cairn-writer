@@ -20,8 +20,10 @@ import { canStep, emptyHistory, step, visit, type History, type Place } from "./
 import { follow } from "./links";
 import { linkedIds, sectionQuery, useRelated } from "./related";
 import MapView from "./map/MapView";
+import LandscapeView from "./landscape/LandscapeView";
+import { appendLink } from "./map/append";
 import type { Centre } from "./map/trail";
-import ActivityBar, { MAP_KEY, VIEWS, type View } from "./views/ActivityBar";
+import ActivityBar, { LANDSCAPE_KEY, MAP_KEY, VIEWS, type View } from "./views/ActivityBar";
 import DraftsView, { type Recent } from "./views/DraftsView";
 import OutlineView from "./views/OutlineView";
 
@@ -99,6 +101,9 @@ export default function App() {
   const [panelWidth, setPanelWidth] = useState<number>(stored(PANEL_WIDTH, 300));
   /** Where the Map started, while it's showing in place of the editor. */
   const [map, setMap] = useState<Centre | null>(null);
+  const [landscape, setLandscape] = useState(false);
+  /** The Map or the Landscape has the editor area: the panel and editor hide meanwhile. */
+  const away = !!map || landscape;
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   // The editor reads notes through a ref so new notes show up without rebuilding it.
@@ -137,8 +142,9 @@ export default function App() {
   };
 
   const show = (target: ipc.Target) => {
-    // Opening anything (⌘P, a panel, a link) leaves the Map.
+    // Opening anything (⌘P, a panel, a link) leaves the Map and the Landscape.
     setMap(null);
+    setLandscape(false);
     if (opened?.path === target.path) return;
     const from = here();
     setHistory((h) => visit(h, from, { path: target.path, note: target.note, pos: 0 }));
@@ -166,10 +172,7 @@ export default function App() {
    * any icon goes back to the editor with that view.
    */
   const chooseView = (v: View) => {
-    if (map) {
-      setMap(null);
-      return showView(v);
-    }
+    if (away) return showView(v);
     setView((current) => {
       const next = current === v ? null : v;
       if (next) store(LAST_VIEW, next);
@@ -179,6 +182,7 @@ export default function App() {
   const togglePanel = () => setView((current) => (current ? null : storedView(false)));
   const showView = (v: View) => {
     setMap(null);
+    setLandscape(false);
     setView(v);
     store(LAST_VIEW, v);
   };
@@ -207,13 +211,20 @@ export default function App() {
   const toggleMap = () => {
     if (map) return setMap(null);
     if (!opened) return say("Open a note or draft to see its map");
+    setLandscape(false);
     const draft = draftName(opened.path);
     if (opened.note && !draft) setMap({ kind: "note", id: opened.note });
     else setMap({ kind: "draft", title: draft ?? opened.path, text: sectionQuery(context.section, context.doc), links: linkedIds(context.doc) });
   };
 
-  const keys = useRef({ navigate, togglePanel, showView, shelveHere, toggleMap });
-  keys.current = { navigate, togglePanel, showView, shelveHere, toggleMap };
+  /** Shows the Landscape of the whole vault, or goes back to the editor. */
+  const toggleLandscape = () => {
+    setMap(null);
+    setLandscape((l) => !l);
+  };
+
+  const keys = useRef({ navigate, togglePanel, showView, shelveHere, toggleMap, toggleLandscape });
+  keys.current = { navigate, togglePanel, showView, shelveHere, toggleMap, toggleLandscape };
 
   // App-wide shortcuts. The editor lets these through (it handles ⌘[ and ⌘] itself).
   useEffect(() => {
@@ -230,6 +241,11 @@ export default function App() {
       }
       if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.code === `Digit${MAP_KEY}`) {
         k.toggleMap();
+        e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.code === `Digit${LANDSCAPE_KEY}`) {
+        k.toggleLandscape();
         e.preventDefault();
         return;
       }
@@ -365,9 +381,9 @@ export default function App() {
   const viewLabel = VIEWS.find((v) => v.id === view)?.label;
 
   return (
-    <div className={view && !map ? "app with-panel" : "app"} style={{ "--panel-width": `${panelWidth}px` } as React.CSSProperties}>
+    <div className={view && !away ? "app with-panel" : "app"} style={{ "--panel-width": `${panelWidth}px` } as React.CSSProperties}>
       <ActivityBar
-        active={map ? null : view}
+        active={away ? null : view}
         busy={[
           ...(asks.jobs.some((j) => j.status === "running") ? (["ask"] as View[]) : []),
           ...(captures.captures.some((c) => c.status === "running" || c.status === "ready") ? (["capture"] as View[]) : []),
@@ -375,10 +391,12 @@ export default function App() {
         onChoose={chooseView}
         map={!!map}
         onMap={toggleMap}
+        landscape={landscape}
+        onLandscape={toggleLandscape}
         onQuickOpen={() => setQuickOpen(true)}
       />
       {/* The Map is a mode of its own: the panel hides while it shows, and comes back after. */}
-      {view && !map && (
+      {view && !away && (
         <aside className="panel">
           <Resizer edge="right" width={panelWidth} reset={300} onChange={setPanelWidth} onDone={(w) => store(PANEL_WIDTH, w)} />
           <header className="panel-head">
@@ -456,7 +474,38 @@ export default function App() {
         </main>
       )}
       {/* Hidden rather than closed while the Map shows, so the editor comes back as it was. */}
-      <main className="writing" style={map ? { display: "none" } : undefined}>
+      {landscape && (
+        <main className="writing">
+          <LandscapeView
+            here={opened && !draftName(opened.path) ? (opened.note ?? null) : null}
+            hereName={opened ? (draftName(opened.path) ?? (opened.note ? notesById.get(opened.note)?.title : undefined) ?? opened.path) : "the open note"}
+            linkedFromHere={(id) => linkedIds(context.doc).includes(id)}
+            shelf={shelf}
+            onOpen={(note) => {
+              setLandscape(false);
+              openNote(note);
+            }}
+            onMap={(id) => {
+              setLandscape(false);
+              setMap({ kind: "note", id });
+            }}
+            onLink={(note) => {
+              if (!opened) return say("Open a note or draft to link from");
+              const draft = draftName(opened.path);
+              if (opened.note && !draft) {
+                editor.current?.rewriteEnd((doc) => appendLink(doc, note.id, note.title));
+                say(`Added a link to “${note.title}” at the end of the open note`);
+              } else {
+                linkNote(note);
+                say(`Linked “${note.title}” at the cursor in “${draft ?? opened.path}”`);
+              }
+            }}
+            onClose={() => setLandscape(false)}
+            onSay={say}
+          />
+        </main>
+      )}
+      <main className="writing" style={away ? { display: "none" } : undefined}>
         {error && (
           <div className="error banner" onClick={() => setError(null)}>
             {error}

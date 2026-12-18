@@ -389,6 +389,7 @@ What the landscape makes easy to see, and a key to step through each:
 Everything is local; nothing is sent to a model.
 
 - **The vectors**: a new command returns every note's embedding (the same cached nomic-embed-text vectors the Map uses), with its title, links and created date.
+- **Tuned on the vault**, scoring each setup by how often a note's links land among its ten nearest dots (random would be 2.5%). Embedding with nomic's `clustering:` prefix instead of `search_document:`, taking away the average vector, and UMAP with 10 neighbours and no minimum spacing scored 46%, against 36% at first. The vectors alone score 64%, so 2D keeps most of it. Stripping link addresses from the text didn't help. The Landscape's vectors are kept in a cache of their own, built in the background after the search ones.
 - **2D**: UMAP (`umap-js`, in the frontend) with a fixed seed, so the picture is the same each time. The layout is cached; new notes are placed onto it (UMAP can place new points without redrawing everything), and it's redrawn only on request.
 - **Topics**: the BERTopic recipe. UMAP down to about 5 dimensions (for clustering, not drawing), then HDBSCAN, which finds the number of topics itself and leaves notes that fit none as loners. HDBSCAN is small enough to write and test ourselves (about 800 notes: a minimum spanning tree, then the cluster tree).
 - **Names**: class-based TF-IDF in Rust: each topic's notes are treated as one document, and its words scored against the other topics, skipping common words. The central note is the one nearest the topic's average vector.
@@ -409,7 +410,7 @@ Everything is local; nothing is sent to a model.
 
 ### Steps (each one tried before the next)
 
-1. The vectors command, and the landscape drawn with UMAP: dots, the open note highlighted, hover titles, click to preview, zoom and pan. The layout cached.
+1. The vectors command, and the landscape drawn with UMAP: dots, the open note highlighted, hover titles, click to preview, zoom and pan. The layout cached. *Built.* A Redraw button lays it out again from scratch; Enter, m, ⇧S and ⇧L work on the selected note already.
 2. Topics: HDBSCAN (tested), colours, and names from c-TF-IDF with the central note.
 3. Discovery: loners, bridges and strangers, and the d key.
 4. Keys, links on hover, and placing new notes without redrawing.

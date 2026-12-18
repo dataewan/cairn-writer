@@ -305,6 +305,20 @@ body.resizing { cursor: col-resize; user-select: none; }
 .rings .arrowhead.chosen { fill: var(--highlight); }
 .rings .more { fill: var(--muted); font-size: 11px; }
 .map-empty { position: absolute; inset: auto 0 24px; text-align: center; }
+.landscape-canvas { overflow: hidden; cursor: grab; user-select: none; }
+.landscape-canvas:active { cursor: grabbing; }
+.landscape-canvas svg { position: absolute; inset: 0; }
+.landscape-canvas .map-empty { inset: 45% 0 auto; }
+.landscape .dot { cursor: pointer; }
+.landscape .dot circle { fill: var(--accent); opacity: 0.75; }
+.landscape .dot.private circle { fill: var(--muted); }
+.landscape .dot:hover circle { opacity: 1; }
+.landscape .dot.shelved circle:not(.halo) { stroke: var(--text); stroke-width: 1.5; }
+.landscape .dot .halo { fill: var(--highlight-soft); stroke: none; opacity: 1; }
+.landscape .dot.here circle:not(.halo) { fill: var(--text); opacity: 1; }
+.landscape .dot.selected circle:not(.halo) { fill: var(--highlight); opacity: 1; }
+.landscape .dot.selected .halo { stroke: var(--highlight); stroke-width: 2; }
+.landscape .dot-label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
 .trail { padding: 6px 16px; border-top: 1px solid var(--line); font-size: 12px; white-space: nowrap; overflow-x: auto; }
 .trail button { color: var(--muted); padding: 0; }
 .trail button:hover, .trail button.on { color: var(--accent); }

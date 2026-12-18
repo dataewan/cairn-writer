@@ -10,10 +10,12 @@ export const VIEWS: { id: View; icon: string; label: string; key: string }[] = [
 
 /** ⌃⌥ and this switches the editor area to the Map and back. */
 export const MAP_KEY = "3";
+/** ⌃⌥ and this shows the Landscape of the whole vault, and back. */
+export const LANDSCAPE_KEY = "7";
 
-type Props = { active: View | null; busy?: View[]; map: boolean; onChoose: (view: View) => void; onMap: () => void; onQuickOpen: () => void };
+type Props = { active: View | null; busy?: View[]; map: boolean; onChoose: (view: View) => void; onMap: () => void; landscape: boolean; onLandscape: () => void; onQuickOpen: () => void };
 
-export default function ActivityBar({ active, busy = [], map, onChoose, onMap, onQuickOpen }: Props) {
+export default function ActivityBar({ active, busy = [], map, onChoose, onMap, landscape, onLandscape, onQuickOpen }: Props) {
   const button = (v: (typeof VIEWS)[number]) => (
     <button key={v.id} className={active === v.id ? "on" : ""} title={`${v.label} (⌃⌥${v.key})`} onClick={() => onChoose(v.id)}>
       {v.icon}
@@ -28,6 +30,9 @@ export default function ActivityBar({ active, busy = [], map, onChoose, onMap, o
         ◎
       </button>
       {VIEWS.filter((v) => v.key > MAP_KEY).map(button)}
+      <button className={landscape ? "on map-button" : "map-button"} title={`Landscape: the whole vault, by topic (⌃⌥${LANDSCAPE_KEY})`} onClick={onLandscape}>
+        ⁘
+      </button>
       <div className="spacer" />
       <button title="Find a note or draft (⌘P)" onClick={onQuickOpen}>
         ⌘P

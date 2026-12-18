@@ -1,6 +1,6 @@
 // The Shortcuts list, showing only what applies where you are: writing, modal editing's normal
 // mode, or the Map. A few app-wide keys follow in every list.
-import { MAP_KEY } from "./views/ActivityBar";
+import { LANDSCAPE_KEY, MAP_KEY } from "./views/ActivityBar";
 
 type List = [string, string][];
 
@@ -12,6 +12,7 @@ const EVERYWHERE: List = [
 
 const WRITING: List = [
   [`⌃⌥${MAP_KEY}`, "Map: the open note's links and similar notes"],
+  [`⌃⌥${LANDSCAPE_KEY}`, "Landscape: the whole vault, notes close in meaning together"],
   ["⌘\\", "show or hide the side panel (drag its edge to resize)"],
   ["⌘B  ⌘I  ⌘E", "bold, italic, code"],
   ["⌘1 … ⌘6  ⌘0", "heading level 1–6, or plain text"],
@@ -56,13 +57,23 @@ const MAP: List = [
   ["Esc", "back to the editor"],
 ];
 
-export type Where = "writing" | "insert" | "normal" | "map";
+const LANDSCAPE: List = [
+  ["scroll  drag", "zoom; move around"],
+  ["+ −  0", "zoom in, out; see the whole vault"],
+  ["click  double-click", "read it alongside; open it"],
+  ["Enter  m", "open the selected note; see it on the Map"],
+  ["⇧S  ⇧L", "shelve it; link it from the open note"],
+  ["Esc", "back to the editor"],
+];
+
+export type Where = "writing" | "insert" | "normal" | "map" | "landscape";
 
 const LISTS: Record<Where, { title: string; list: List }> = {
   writing: { title: "Writing", list: WRITING },
   insert: { title: "Insert mode · Esc for normal mode", list: WRITING },
   normal: { title: "Normal mode · i to type", list: NORMAL },
   map: { title: "Map", list: MAP },
+  landscape: { title: "Landscape", list: LANDSCAPE },
 };
 
 /** The shortcuts for where you are; click to close. */
