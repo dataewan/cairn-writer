@@ -105,9 +105,11 @@ code, pre { font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .quick-open { width: min(560px, 90vw); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.2); overflow: hidden; }
 .quick-open input { width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font: 15px -apple-system, sans-serif; outline: none; }
 .quick-open ul { list-style: none; margin: 0; padding: 4px; max-height: 50vh; overflow-y: auto; }
-.quick-open li { display: flex; gap: 10px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.quick-open li { padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.quick-open li .row { display: flex; gap: 10px; }
+.quick-open li .snippet { margin-top: 2px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-open li.selected { background: var(--accent); color: var(--bg); }
-.quick-open li.selected .date { color: var(--bg); }
+.quick-open li.selected .date, .quick-open li.selected .snippet { color: var(--bg); }
 .quick-open .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-open .date { color: var(--muted); font-size: 11px; }
 

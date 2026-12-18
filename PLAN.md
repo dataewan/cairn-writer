@@ -103,7 +103,7 @@ All edits arrive as uncommitted changes. You review them with `git diff`, then c
 
 Cairn Writer is a writing app built around a Markdown editor, with your Zettelkasten alongside.
 
-The editor is always in the middle; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P opens any note or draft by title.
+The editor is always in the middle; drag the panel's edge to resize it. A narrow **activity bar** on the left switches a single side panel between views, one at a time, so each way of working gets the space without the others crowding it. ⌘\ hides the panel for focused writing, and ⌘P finds any note or draft by its title, or a note by its text.
 
 ```
 ┌──┬──────────────────┬──────────────────────────────────────┐
