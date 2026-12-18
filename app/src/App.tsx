@@ -14,6 +14,7 @@ import Resizer from "./Resizer";
 import Editor, { type EditorApi } from "./editor/Editor";
 import type { Mode } from "./editor/modal";
 import type { Unit } from "./editor/units";
+import type { HeadingItem } from "./editor/actions";
 import { canStep, emptyHistory, step, visit, type History, type Place } from "./history";
 import { follow } from "./links";
 import { linkedIds, sectionQuery, useRelated } from "./related";
@@ -92,6 +93,7 @@ export default function App() {
   } | null>(null);
   /** Modal editing's Space l: picking a note to link to. */
   const [pickNote, setPickNote] = useState<((note: ipc.NoteSummary) => void) | null>(null);
+  const [pickHeading, setPickHeading] = useState<{ headings: HeadingItem[]; placeholder: string; done: (h: HeadingItem) => void } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState<number>(stored(PANEL_WIDTH, 300));
   /** Where the Map started, while it's showing in place of the editor. */
@@ -536,6 +538,7 @@ export default function App() {
               modalHost={{
                 newNote: (from) => setNewNote({ mode: "link", selection: "", from }),
                 pickNote: (done) => setPickNote(() => done),
+                pickHeading: (headings, placeholder, done) => setPickHeading({ headings, placeholder, done }),
                 openMap: () => keys.current.toggleMap(),
               }}
               onFollow={(url) => followRef.current(url)}
@@ -580,6 +583,24 @@ export default function App() {
           }}
         />
       )}
+      {pickHeading && (
+        <QuickOpen
+          items={pickHeading.headings.map((h) => ({ path: String(h.from), title: h.title || "(untitled)", depth: h.depth }))}
+          placeholder={pickHeading.placeholder}
+          textSearch={false}
+          onOpen={(item) => {
+            const h = pickHeading.headings.find((x) => String(x.from) === item.path);
+            // Close first, so the editor has focus back when the move or jump happens.
+            setPickHeading(null);
+            editor.current?.focus();
+            if (h) pickHeading.done(h);
+          }}
+          onClose={() => {
+            setPickHeading(null);
+            editor.current?.focus();
+          }}
+        />
+      )}
       {quickOpen && <QuickOpen items={openables} onOpen={(item) => (item.note ? openNote(item.note) : show({ path: item.path }))} onClose={() => setQuickOpen(false)} />}
     </div>
   );
@@ -620,4 +641,5 @@ const SHORTCUTS: [string, string][] = [
   ["Modal: Space n", "new note from this (a section keeps its heading, with a link under it)"],
   ["Modal: Space l  gd", "link this to a note; follow the link"],
   ["Modal: Space p s m", "peek at, or shelve, the linked note; the Map"],
+  ["Modal: Space h", "go to a heading, picked from a list"],
 ];

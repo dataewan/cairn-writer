@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import * as ipc from "./ipc";
 
-export type Openable = { path: string; title: string; note?: ipc.NoteSummary; draft?: string; snippet?: string };
+export type Openable = { path: string; title: string; note?: ipc.NoteSummary; draft?: string; snippet?: string; /** A heading's level, to indent it. */ depth?: number };
 
 const SHOWN = 30;
 const WAIT_MS = 150;
+/** A note's headings are all listed; notes are cut off at SHOWN. */
+const textSearchLimit = (notes: boolean) => (notes ? SHOWN : Infinity);
 
 /** Items whose title or path holds every word of `query`. */
-export function titleMatches(items: Openable[], query: string): Openable[] {
+export function titleMatches(items: Openable[], query: string, paths = true): Openable[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return items.filter((i) => words.every((w) => i.title.toLowerCase().includes(w) || i.path.toLowerCase().includes(w))).slice(0, SHOWN);
+  return items.filter((i) => words.every((w) => i.title.toLowerCase().includes(w) || (paths && i.path.toLowerCase().includes(w)))).slice(0, textSearchLimit(paths));
 }
 
 /** Title matches first, then notes found by their text that aren't already listed. */
@@ -20,25 +22,26 @@ export function mergeMatches(byTitle: Openable[], byText: ipc.SearchHit[]): Open
 }
 
 /** ⌘P: type to find a note or draft by its title or text, Enter to open. */
-export default function QuickOpen({ items, onOpen, onClose, placeholder = "Find a note or draft" }: { items: Openable[]; onOpen: (item: Openable) => void; onClose: () => void; placeholder?: string }) {
+/** `textSearch` off matches titles only (for lists that aren't notes, like headings). */
+export default function QuickOpen({ items, onOpen, onClose, placeholder = "Find a note or draft", textSearch = true }: { items: Openable[]; onOpen: (item: Openable) => void; onClose: () => void; placeholder?: string; textSearch?: boolean }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [hits, setHits] = useState<ipc.SearchHit[]>([]);
 
   useEffect(() => {
-    if (!query.trim()) return setHits([]);
+    if (!query.trim() || !textSearch) return setHits([]);
     let cancelled = false;
     const timer = window.setTimeout(() => ipc.search(query, SHOWN).then((h) => !cancelled && setHits(h), () => {}), WAIT_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, textSearch]);
 
   const matches = useMemo(() => {
-    const byTitle = titleMatches(items, query);
+    const byTitle = titleMatches(items, query, textSearch);
     return query.trim() ? mergeMatches(byTitle, hits) : byTitle;
-  }, [items, query, hits]);
+  }, [items, query, hits, textSearch]);
 
   const choose = (item: Openable | undefined) => {
     if (!item) return;
@@ -52,7 +55,7 @@ export default function QuickOpen({ items, onOpen, onClose, placeholder = "Find 
         <input
           autoFocus
           placeholder={placeholder}
-          title="Matches titles first, then the text inside notes"
+          title={textSearch ? "Matches titles first, then the text inside notes" : undefined}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -69,7 +72,7 @@ export default function QuickOpen({ items, onOpen, onClose, placeholder = "Find 
         />
         <ul>
           {matches.map((m, i) => (
-            <li key={m.path} className={i === index ? "selected" : ""} onMouseEnter={() => setIndex(i)} onMouseDown={() => choose(m)}>
+            <li key={m.path} className={i === index ? "selected" : ""} style={m.depth ? { paddingLeft: 10 + (m.depth - 1) * 16 } : undefined} onMouseEnter={() => setIndex(i)} onMouseDown={() => choose(m)}>
               <div className="row">
                 <span className="title">
                   {m.title}

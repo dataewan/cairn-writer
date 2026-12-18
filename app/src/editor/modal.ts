@@ -14,7 +14,7 @@ import { Decoration, EditorView, keymap, showPanel, type Panel } from "@codemirr
 import { noteIdFromUrl } from "../links";
 import { togglePeekAtCursor } from "./peek";
 import { Units, type Unit } from "./units";
-import { cut, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt, type Edit, type Register } from "./actions";
+import { cut, headingItems, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt, type Edit, type HeadingItem, type Register } from "./actions";
 
 /** What normal mode asks of the app around the editor. */
 export type ModalHost = {
@@ -22,6 +22,8 @@ export type ModalHost = {
   newNote: (request: { title: string; body?: string; hint: string; done: (title: string, id: string) => void }) => void;
   /** A note picker; `done` gets the note chosen. */
   pickNote: (done: (note: { id: string; title: string }) => void) => void;
+  /** Space h: pick one of the note's headings. */
+  pickHeading: (headings: HeadingItem[], placeholder: string, done: (heading: HeadingItem) => void) => void;
   follow: (href: string) => void;
   shelve: (id: string) => void;
   openMap: () => void;
@@ -365,6 +367,14 @@ const linkTo = withHost((host, view, unit) =>
   }),
 );
 
+/** Space h: go to a heading, picked from a list. */
+const goToHeading = withHost((host, view, _unit, text) =>
+  host.pickHeading(headingItems(text), "Go to a heading", (h) => {
+    const section = unitAt(view.state.doc.toString(), "section", h.from);
+    if (section) view.dispatch(select(section));
+  }),
+);
+
 /** gd: follow the link selected (or the first link in the selected unit). */
 const followLink = withHost((host, _view, unit, text) => {
   const link = linkIn(text, unit);
@@ -425,10 +435,11 @@ const commands: Record<string, Command> = {
   " p": peek,
   " s": shelve,
   " m": openMap,
+  " h": goToHeading,
 };
 
 /** Shown at the bottom of the editor after Space, so the keys don't need remembering. */
-const SPACE_HINT = "n new note from this · l link it to a note · p peek · s shelve the linked note · m map · Esc cancel";
+const SPACE_HINT = "n new note from this · l link it to a note · h go to a heading · p peek · s shelve the linked note · m map · Esc cancel";
 
 function spaceHint(): Panel {
   const dom = document.createElement("div");

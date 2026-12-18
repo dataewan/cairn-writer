@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cut, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
+import { cut, headingItems, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
 import { Units, type Unit } from "./units";
 
 const doc = "# A\n\nOne. Two.\n\nThree.\n\n## A1\n\nIn A1.\n\n# B\n\nIn B.";
@@ -255,5 +255,12 @@ describe("gd finds every kind of link", () => {
     const u = new Units(text);
     const words = u.words(u.sentences(u.blocks[0])[0]);
     expect(words.map((w) => [text.slice(w.from, w.to), w.level])).toEqual([["Watch", "word"], ["https://example.com/a.b?c=d", "link"], ["now", "word"]]);
+  });
+});
+
+describe("Space h: the heading list", () => {
+  it("lists every heading with its level", () => {
+    const text = "# A\n\nText.\n\n## A1 ##\n\n# B";
+    expect(headingItems(text).map((h) => `${h.depth}${h.title}@${h.from}`)).toEqual(["1A@0", "2A1@12", "1B@22"]);
   });
 });

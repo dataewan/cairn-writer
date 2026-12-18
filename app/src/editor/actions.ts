@@ -128,6 +128,14 @@ export function paste(text: string, unit: Unit, reg: Register, where: 1 | -1, un
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+/;
 
+/** A heading in the Space h list: its text, level and where it starts. */
+export type HeadingItem = { title: string; depth: number; from: number };
+
+/** The note's headings, for Space h. */
+export function headingItems(text: string): HeadingItem[] {
+  return new Units(text).sections.map((s) => ({ title: text.slice(s.from, s.headingEnd).replace(/^#+\s*/, "").replace(/\s#+\s*$/, "").trim(), depth: s.depth, from: s.from }));
+}
+
 /**
  * J and K on several paragraphs or sections: moves the run past its neighbour, by moving the
  * neighbour past each of them in turn. `run` is the selected units, in order, all siblings.

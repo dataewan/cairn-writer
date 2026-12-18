@@ -70,7 +70,7 @@ type Props = {
   /** The current mode, or null when modal editing is off. */
   onMode: (mode: Mode | null) => void;
   /** What modal editing's Space commands ask of the app: new notes, picking a note, the Map. */
-  modalHost: Pick<ModalHost, "newNote" | "pickNote" | "openMap">;
+  modalHost: Pick<ModalHost, "newNote" | "pickNote" | "pickHeading" | "openMap">;
   /** Put a note on the shelf. */
   onShelve: (id: string) => void;
   /** Follow a link's destination; returns false if it isn't one the app can open. */
