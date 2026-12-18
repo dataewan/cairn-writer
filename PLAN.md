@@ -286,6 +286,8 @@ Normal mode always has one unit selected, highlighted, with a bar down the side 
 | ← → (or h l) | step out to the unit holding this one, or in to the first unit inside it. A section's first unit is its first paragraph, or its first subsection if it has no text of its own |
 | ↑ ↓ (or k j) | the previous or next unit at the same level, across paragraphs and sections. Sections step through every heading in order, as in the outline, parents included |
 | gg ge | the first or last unit at this level |
+| / | search the note: a prompt at the bottom selects the next match as you type, with every match marked. Enter keeps it, Esc goes back. Lowercase ignores case; a capital makes it match case. The match is selected like a unit, so d, Space l, ms and the rest work on it |
+| n N | the next or previous match of the last search, going round the note |
 | v | extend mode (SEL in the header): j k (or ↓ ↑) grow or shrink the selection by the next or previous unit at the same level. v or Esc stops extending and keeps the selection; Esc again goes back to one unit |
 | ⇧↓ ⇧↑ | extend the selection by one unit, without extend mode |
 | click | goes to insert mode where you clicked |

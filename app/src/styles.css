@@ -333,3 +333,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .cm-host .cm-unit-section { box-shadow: inset 3px 0 0 var(--accent-soft); }
 .cm-host .cm-unit-link { outline: 2px solid var(--highlight); }
 .cm-space-hint { padding: 6px 16px; font: 12px -apple-system, sans-serif; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }
+.cm-search-prompt { display: flex; gap: 6px; align-items: center; }
+.cm-search-prompt span { font-family: ui-monospace, Menlo, monospace; color: var(--accent); }
+.cm-search-prompt input { flex: 1; border: none; outline: none; background: transparent; color: var(--text); font: inherit; }
+.cm-search-prompt input.missing { color: var(--danger); }
+.cm-host .cm-search-hit { background: var(--accent-soft); border-radius: 2px; }

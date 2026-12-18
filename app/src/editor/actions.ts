@@ -446,3 +446,21 @@ export function unwrap(text: string, unit: Unit): Edit | null {
   const next = text.slice(0, best.open) + inner + text.slice(best.close + best.c.length);
   return { text: next, select: reselect(next, { ...unit, from: unit.from - (unit.from > best.open ? best.o.length : 0) }, from, from + (unit.to - unit.from)) };
 }
+
+/** / : where `query` appears in the text. Lowercase searches ignore case; a capital makes it match case (as in Helix). */
+export function findAll(text: string, query: string, limit = 2000): { from: number; to: number }[] {
+  if (!query) return [];
+  const exact = query !== query.toLowerCase();
+  const hay = exact ? text : text.toLowerCase();
+  const needle = exact ? query : query.toLowerCase();
+  const out: { from: number; to: number }[] = [];
+  for (let i = hay.indexOf(needle); i >= 0 && out.length < limit; i = hay.indexOf(needle, i + needle.length)) out.push({ from: i, to: i + needle.length });
+  return out;
+}
+
+/** n and N: the next match after `pos` (or the previous one before it), going round the note. `inclusive` takes one at `pos`. */
+export function nextMatch(matches: { from: number; to: number }[], pos: number, dir: 1 | -1, inclusive = false): { from: number; to: number } | null {
+  if (!matches.length) return null;
+  if (dir === 1) return matches.find((m) => (inclusive ? m.from >= pos : m.from > pos)) ?? matches[0];
+  return [...matches].reverse().find((m) => m.from < pos) ?? matches[matches.length - 1];
+}

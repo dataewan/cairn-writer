@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { enterInsert, enterNormal, handleKey, modal, modalState, modeOf, repeatEdit, type ModalHost, select, shiftEdit, unitOf, unitsOf } from "./modal";
+import { enterInsert, enterNormal, handleKey, setLastSearch, modal, modalState, modeOf, repeatEdit, type ModalHost, select, shiftEdit, unitOf, unitsOf } from "./modal";
 import { moveRun } from "./actions";
 import { Units } from "./units";
 
@@ -146,5 +146,28 @@ describe("ms and md, through the keys", () => {
     // A stray key after m does nothing.
     press("m", "x");
     expect(view.state.doc.toString()).toBe(text);
+  });
+});
+
+describe("/ and n N, through the keys", () => {
+  it("/ opens the search; n and N go round the matches, selecting each", () => {
+    const text = "One story. Two stories. Three.";
+    const view = { state: EditorState.create({ doc: text, selection: { anchor: 0 }, extensions: [modal(() => {}, { current: {} as ModalHost })] }) } as unknown as EditorView & { state: EditorState };
+    view.dispatch = ((...specs: TransactionSpec[]) => ((view as { state: EditorState }).state = view.state.update(...specs).state)) as unknown as EditorView["dispatch"];
+    const press = (...keys: string[]) => keys.forEach((k) => handleKey(view, { key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false } as KeyboardEvent));
+    const selected = () => { const u = unitOf(view.state)!; return [u.from, text.slice(u.from, u.to)]; };
+    press("/");
+    expect(view.state.field(modalState).searching).not.toBeNull();
+    view.dispatch({ effects: [setLastSearch.of("stor")] });
+    press("n");
+    expect(selected()).toEqual([4, "stor"]);
+    press("n");
+    expect(selected()).toEqual([15, "stor"]);
+    press("n");
+    expect(selected()).toEqual([4, "stor"]);
+    press("N");
+    expect(selected()).toEqual([15, "stor"]);
+    press("i");
+    expect(view.state.field(modalState).searching).toBeNull();
   });
 });

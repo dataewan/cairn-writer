@@ -14,7 +14,7 @@ import { Decoration, EditorView, keymap, showPanel, type Panel } from "@codemirr
 import { noteIdFromUrl } from "../links";
 import { togglePeekAtCursor } from "./peek";
 import { Units, type Unit } from "./units";
-import { WRAPS, cut, headingItems, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, noteFrom, paste, shiftHeadings, unitAt, type Edit, type HeadingItem, type Register } from "./actions";
+import { WRAPS, cut, findAll, headingItems, nextMatch, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, noteFrom, paste, shiftHeadings, unitAt, type Edit, type HeadingItem, type Register } from "./actions";
 
 /** What normal mode asks of the app around the editor. */
 export type ModalHost = {
@@ -49,6 +49,10 @@ type ModalState = {
   pending: string;
   /** A number typed before a command, to repeat it (0 for none). */
   count: number;
+  /** / : the search being typed, with the selection it started from (Esc goes back there). */
+  searching: { query: string; origin: Unit | null } | null;
+  /** The last search, for n and N. */
+  lastSearch: string;
 };
 
 const setMode = StateEffect.define<"normal" | "insert">();
@@ -57,6 +61,9 @@ const setSpan = StateEffect.define<{ anchor: Unit; head: Unit }>();
 const setExtending = StateEffect.define<boolean>();
 const setPending = StateEffect.define<string>();
 const setCount = StateEffect.define<number>();
+const setSearching = StateEffect.define<{ query: string; origin: Unit | null } | null>();
+/** The last search, for n and N (exported for tests; the / prompt sets it). */
+export const setLastSearch = StateEffect.define<string>();
 
 /** The unit covering a run from `anchor` to `head`. */
 function span(anchor: Unit, head: Unit): Unit {
@@ -84,13 +91,15 @@ export function unitsOf(doc: Text): Units {
 export const modalState = StateField.define<ModalState>({
   create: (state) => {
     const unit = unitsOf(state.doc).at(state.selection.main.head);
-    return { mode: "normal", unit, anchor: unit, head: unit, extending: false, pending: "", count: 0 };
+    return { mode: "normal", unit, anchor: unit, head: unit, extending: false, pending: "", count: 0, searching: null, lastSearch: "" };
   },
   update(value, tr) {
     if (tr.docChanged) value = { ...value, unit: mapUnit(value.unit, tr.changes), anchor: mapUnit(value.anchor, tr.changes), head: mapUnit(value.head, tr.changes) };
     for (const e of tr.effects) {
-      if (e.is(setMode)) value = { ...value, mode: e.value, extending: false, pending: "", count: 0 };
+      if (e.is(setMode)) value = { ...value, mode: e.value, extending: false, pending: "", count: 0, searching: null };
       else if (e.is(setCount)) value = { ...value, count: e.value };
+      else if (e.is(setSearching)) value = { ...value, searching: e.value };
+      else if (e.is(setLastSearch)) value = { ...value, lastSearch: e.value };
       else if (e.is(setUnit)) value = { ...value, unit: e.value, anchor: e.value, head: e.value, extending: false };
       else if (e.is(setSpan)) value = { ...value, unit: span(e.value.anchor, e.value.head), anchor: e.value.anchor, head: e.value.head };
       else if (e.is(setExtending)) value = { ...value, extending: e.value };
@@ -447,6 +456,71 @@ const surroundSelection = (wrap: [string, string]) =>
 /** md: unlink the selected link, or remove the wrapping around the selection. */
 const unwrapSelection = withUnit((view, unit, text) => apply(view, unwrap(text, unit), "input"));
 
+/** / : opens the search prompt at the bottom of the editor. */
+const startSearch: Command = (view) => {
+  view.dispatch({ effects: setSearching.of({ query: "", origin: unitOf(view.state) }) });
+  return true;
+};
+
+/** A transaction (or none) with more effects added. */
+const withEffects = (spec: TransactionSpec | null, ...extra: StateEffect<unknown>[]): TransactionSpec => ({ ...spec, effects: [...((spec?.effects as StateEffect<unknown>[] | undefined) ?? []), ...extra] });
+
+/** Selects a match, as a unit of its own, so actions work on it. */
+const selectMatch = (m: { from: number; to: number }): TransactionSpec => select({ level: "word", from: m.from, to: m.to });
+
+/** n and N: the next or previous match of the last search, going round the note. */
+const searchAgain =
+  (dir: 1 | -1): Command =>
+  (view, n = 1) => {
+    const s = view.state.field(modalState);
+    const matches = findAll(view.state.doc.toString(), s.lastSearch);
+    let pos = s.unit?.from ?? view.state.selection.main.head;
+    let match: { from: number; to: number } | null = null;
+    for (let i = 0; i < n; i++) {
+      match = nextMatch(matches, pos, dir);
+      if (!match) break;
+      pos = match.from;
+    }
+    if (match) view.dispatch(selectMatch(match));
+    return true;
+  };
+
+/** The search prompt: as you type, the next match from where you started is selected. Enter keeps it; Esc goes back. */
+function searchPrompt(view: EditorView): Panel {
+  const dom = document.createElement("div");
+  dom.className = "cm-space-hint cm-search-prompt";
+  const label = document.createElement("span");
+  label.textContent = "/";
+  const input = document.createElement("input");
+  input.setAttribute("aria-label", "Search the note");
+  input.title = "Enter keeps the match, Esc goes back; then n and N for the next and previous. A capital letter matches case";
+  dom.append(label, input);
+  const origin = () => view.state.field(modalState).searching?.origin ?? null;
+  const close = (keep: boolean) => {
+    const query = input.value;
+    const back = origin();
+    const effects = [setSearching.of(null), ...(keep && query ? [setLastSearch.of(query)] : [])];
+    view.dispatch(withEffects(!keep && back ? select(back) : null, ...effects));
+    view.focus();
+  };
+  input.addEventListener("input", () => {
+    const query = input.value;
+    const match = nextMatch(findAll(view.state.doc.toString(), query), origin()?.from ?? view.state.selection.main.head, 1, true);
+    input.classList.toggle("missing", !!query && !match);
+    const back = origin();
+    // No match: stay where the search started.
+    view.dispatch(withEffects(match ? selectMatch(match) : back ? select(back) : null, setSearching.of({ query, origin: back })));
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(e.key === "Enter" && !input.classList.contains("missing"));
+    }
+  });
+  return { dom, top: false, mount: () => input.focus() };
+}
+
 /** Space h: go to a heading, picked from a list. */
 const goToHeading = withHost((host, view, _unit, text) =>
   host.pickHeading(headingItems(text), "Go to a heading", (h) => {
@@ -517,6 +591,9 @@ const commands: Record<string, Command> = {
   " m": openMap,
   " h": goToHeading,
   md: unwrapSelection,
+  "/": startSearch,
+  n: searchAgain(1),
+  N: searchAgain(-1),
   ...Object.fromEntries(Object.entries(WRAPS).map(([key, wrap]) => [`ms${key}`, surroundSelection(wrap)])),
 };
 
@@ -545,7 +622,7 @@ function prefixHint(view: EditorView): Panel {
 }
 
 /** The keys a count repeats. */
-const counted = new Set(["h", "j", "k", "l", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "S-ArrowUp", "S-ArrowDown", "J", "K", ">", "<"]);
+const counted = new Set(["n", "N", "h", "j", "k", "l", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "S-ArrowUp", "S-ArrowDown", "J", "K", ">", "<"]);
 
 /** Every half-typed command: g and Space, m and then ms. */
 const prefixes = new Set(
@@ -594,6 +671,7 @@ export function handleKey(view: EditorView, e: KeyboardEvent): boolean {
 
 const unitMark = (level: string) => Decoration.mark({ class: `cm-unit cm-unit-${level}` });
 const sectionLine = Decoration.line({ class: "cm-unit-section" });
+const searchMark = Decoration.mark({ class: "cm-search-hit" });
 
 /** Highlights the selected unit, and marks the lines of the section it's in. */
 const highlight = EditorView.decorations.compute([modalState, "doc"], (state) => {
@@ -625,6 +703,9 @@ const highlight = EditorView.decorations.compute([modalState, "doc"], (state) =>
     }
   } else if (unit.to > unit.from) marks.push({ from: unit.from, to: unit.to, deco: unitMark(unit.level), line: false });
   // Ranges must be added in order, with line decorations before marks starting at the same place.
+  // While searching, every match is marked.
+  const searching = state.field(modalState).searching;
+  if (searching?.query) for (const m of findAll(state.doc.toString(), searching.query, 1000)) marks.push({ from: m.from, to: m.to, deco: searchMark, line: false });
   marks.sort((a, b) => a.from - b.from || Number(b.line) - Number(a.line));
   for (const m of marks) builder.add(m.from, m.to, m.deco);
   return builder.finish();
@@ -636,6 +717,7 @@ export function modal(onMode: (mode: Mode) => void, host: { current: ModalHost }
     modalState,
     hostFacet.of(host),
     showPanel.compute([modalState], (s) => (HINTS[s.field(modalState).pending] ? prefixHint : s.field(modalState).count ? countHint : null)),
+    showPanel.compute([modalState], (s) => (s.field(modalState).searching ? searchPrompt : null)),
     highlight,
     Prec.highest(keymap.of([{ any: handleKey }])),
     EditorView.editorAttributes.compute([modalState], (s) => ({ class: s.field(modalState).mode === "normal" ? "cm-mode-normal" : "cm-mode-insert" })),

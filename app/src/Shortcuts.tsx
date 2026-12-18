@@ -32,6 +32,7 @@ const WRITING: List = [
 const NORMAL: List = [
   ["← → or h l", "step out of and into section, paragraph, sentence, word"],
   ["↑ ↓ or k j", "previous or next at the same level (gg ge: first, last)"],
+  ["/  n N", "search the note (Esc goes back); next and previous match"],
   ["v  ⇧↓ ⇧↑", "select several: v then j k to grow it (Esc stops), or Shift-arrows"],
   ["i a o O", "type at the start, end, new paragraph after, before (Esc back)"],
   ["J K", "move the paragraph or section down or up"],

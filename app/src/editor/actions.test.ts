@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WRAPS, cut, headingItems, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
+import { WRAPS, cut, findAll, headingItems, nextMatch, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
 import { Units, type Unit } from "./units";
 
 const doc = "# A\n\nOne. Two.\n\nThree.\n\n## A1\n\nIn A1.\n\n# B\n\nIn B.";
@@ -323,5 +323,22 @@ describe("ms and md: surround", () => {
     const text = "A big idea.";
     const e = surround(text, [one(text, "word", "big")], WRAPS["("])!;
     expect(unwrap(e.text, e.select!)!.text).toBe(text);
+  });
+});
+
+describe("/ search", () => {
+  const text = "Stories travel. stories stay. A STORY.";
+  it("ignores case for lowercase searches, and matches case with a capital", () => {
+    expect(findAll(text, "stor").map((m) => m.from)).toEqual([0, 16, 32]);
+    expect(findAll(text, "Stor").map((m) => m.from)).toEqual([0]);
+    expect(findAll(text, "")).toEqual([]);
+  });
+  it("n and N go round the note", () => {
+    const m = findAll(text, "stor");
+    expect(nextMatch(m, 0, 1)!.from).toBe(16);
+    expect(nextMatch(m, 32, 1)!.from).toBe(0);
+    expect(nextMatch(m, 0, -1)!.from).toBe(32);
+    expect(nextMatch(m, 16, 1, true)!.from).toBe(16);
+    expect(nextMatch([], 0, 1)).toBeNull();
   });
 });
