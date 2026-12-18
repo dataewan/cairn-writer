@@ -261,3 +261,73 @@ Keys: ← → go round a ring, ↑ steps out (centre → inner → the nearest s
 ### Open questions
 
 - **Later, if rings feel too thin:** links between the neighbours themselves (to show clusters and bridges), "bridge" notes one step sideways, highlighting notes not opened for a long time, and a whole-vault map.
+
+## 10. Experiment: modal editing (Helix-style)
+
+A normal mode for restructuring writing, alongside the usual typing. Like [Helix](https://helix-editor.com), you **select first, then act**: pick a block or a section, see it highlighted, then move it, cut it, or turn it into a linked note. The main jobs are **moving sections around** and **making new links from them**. Built on the `plan-modal-editing` branch.
+
+### On and off
+
+- A *Modal* toggle in the editor header, remembered between sessions. Off, the editor is exactly as it is now.
+- On, files open in normal mode. **i** (or **a**, **o**, **O**) switches to insert mode, which is ordinary typing; **Esc** goes back to normal mode.
+- Normal mode shows a block cursor and NOR in the header; insert mode shows the usual cursor and INS.
+- The ⌘ shortcuts (formatting, ⌘K, ⌘P, ⌥↑↓ and so on) work in both modes. In normal mode, keys that aren't commands do nothing, so stray keys never type into the text.
+
+### Normal mode
+
+The keys follow Helix where Helix has an equivalent, and are adapted for prose where it doesn't (Helix is built for code, where the line is the unit; in writing the units are the paragraph and the section).
+
+**Moving and selecting**
+
+| Key | Does |
+|---|---|
+| h j k l (or arrows) | move by character and by visual line |
+| w b e | select to the next word start, previous word start, word end |
+| x | select the block at the cursor (paragraph, list item, heading line, table); again adds the next block |
+| X | select the section at the cursor, with its subsections; again adds the next sibling section |
+| ]p [p | next and previous block |
+| ]s [s | next and previous heading |
+| gg ge | start and end of the document |
+| v | extend mode: motions grow the selection instead of replacing it |
+| ; | collapse the selection to the cursor |
+
+**Acting on the selection**
+
+| Key | Does |
+|---|---|
+| J K | move the selected blocks or section down or up past their sibling, keeping the selection (as ⌥↓ ⌥↑, but on exactly what's selected) |
+| < > | promote or demote the selected section: every heading in it goes up or down a level |
+| d | cut |
+| c | cut and go to insert mode |
+| y | copy |
+| p P | paste after or before the selection; a cut section pastes as whole blocks |
+| u U | undo and redo |
+
+**Space: links and notes** (Helix's space menu, shown as a small hint after Space)
+
+| Keys | Does |
+|---|---|
+| Space n | **new note from the selection**: the selection moves into a new note and a link takes its place. For a section, its heading is the suggested title and the body is the rest of the section. The title can be edited first, as with ⌘⇧N |
+| Space l | **link the selection**: pick a note (as with ⌘K), and the selected words become the link text, `[selected words](./id.md)` |
+| Space p | peek at the note linked under the cursor (as ⌘⇧E) |
+| Space s | shelve the note linked under the cursor (as ⌘⇧S) |
+| Space m | open the Map |
+| gd | follow the link under the cursor (Helix's "go to definition") |
+
+### How it's built
+
+- No Vim or Helix library: a CodeMirror extension of our own. A state field holds the mode and any half-typed prefix (g, Space, [ or ]), and a high-precedence key handler runs commands in normal mode and swallows other keys.
+- Selections of blocks and sections come from the existing `blockAt` and `sectionAt` in `structure.ts`; moving reuses `moveBlock` and `moveSection`. The new pieces (extending by the next block or sibling section, promoting a section, the word motions) are pure functions over lines, unit-tested like the rest of `structure.ts`.
+- Space n reuses the ⌘⇧N new-note prompt; Space l reuses the ⌘K note search.
+
+### Steps (each one tried before the next)
+
+1. The toggle, normal and insert modes, the mode indicator and block cursor, and the basic motions (h j k l, w b e, gg ge, i a o O, Esc).
+2. Selecting blocks and sections (x, X, repeating them, ]p [p ]s [s, v, ;).
+3. Acting on selections: J K, < >, d c y p P, u U.
+4. Links and notes: Space n, Space l, gd, Space p, Space s, Space m. Add the modal keys to *Shortcuts*.
+
+### Open questions
+
+- **What Space n leaves behind for a section.** Proposed: the section is replaced by a single line linking the new note, `[Heading](./id.md)`, at the same place. The alternative is to keep the heading and put the link under it.
+- **Later, if it earns its place:** multiple selections (central to Helix, but not needed for moving sections), a sentence unit, and `.` to repeat.
