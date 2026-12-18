@@ -24,7 +24,7 @@ export default function Timeline({ times, filter, onFilter, onHover }: Props) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    const observer = new ResizeObserver(() => el.clientWidth > 0 && setWidth(el.clientWidth));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);

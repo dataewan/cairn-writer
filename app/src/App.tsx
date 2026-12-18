@@ -102,6 +102,11 @@ export default function App() {
   /** Where the Map started, while it's showing in place of the editor. */
   const [map, setMap] = useState<Centre | null>(null);
   const [landscape, setLandscape] = useState(false);
+  /** The Landscape, once opened, stays loaded (hidden) so it comes back at once, as it was left. */
+  const [landscapeLoaded, setLandscapeLoaded] = useState(false);
+  useEffect(() => {
+    if (landscape) setLandscapeLoaded(true);
+  }, [landscape]);
   /** The Map or the Landscape has the editor area: the panel and editor hide meanwhile. */
   const away = !!map || landscape;
 
@@ -297,6 +302,8 @@ export default function App() {
     const note = notesById.get(id);
     if (note) openNote(note);
   };
+  /** Which notes there are: the Landscape lays itself out again when this changes, not on every save. */
+  const noteIds = useMemo(() => notes.map((n) => n.id).sort().join("\n"), [notes]);
   const notesByPath = useMemo(() => new Map(notes.map((n) => [n.path, n])), [notes]);
   const openPath = (path: string) => show({ path, note: notesByPath.get(path)?.id });
   const linkNote = (note: ipc.NoteSummary) => editor.current?.insertLink(note.id, note.title);
@@ -480,9 +487,11 @@ export default function App() {
         </main>
       )}
       {/* Hidden rather than closed while the Map shows, so the editor comes back as it was. */}
-      {landscape && (
-        <main className="writing">
+      {landscapeLoaded && (
+        <main className="writing" style={landscape ? undefined : { display: "none" }}>
           <LandscapeView
+            visible={landscape}
+            noteIds={noteIds}
             here={opened && !draftName(opened.path) ? (opened.note ?? null) : null}
             shelf={shelf}
             onOpen={(note) => {

@@ -65,6 +65,10 @@ function storeWidth(w: number) {
 }
 
 type Props = {
+  /** Whether it's showing: it stays loaded while hidden, ignoring keys. */
+  visible: boolean;
+  /** Which notes there are; when it changes, the Landscape reloads the next time it's shown. */
+  noteIds: string;
   /** The note open in the editor, highlighted. */
   here: string | null;
   shelf: Shelf;
@@ -96,7 +100,7 @@ const WHOLE: View = { k: 1, x: 0, y: 0 };
  * The Landscape: every note as a dot, placed so that notes close in meaning sit together.
  * Hover a dot for its title, click it to read it alongside; scroll to zoom, drag to move.
  */
-export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes, onClose, leaveRef, onSelect, onSay }: Props) {
+export default function LandscapeView({ visible, noteIds, here, shelf, onOpen, onMap, onLinkNotes, onClose, leaveRef, onSelect, onSay }: Props) {
   const [state, setState] = useState<State>({ kind: "loading", stage: "Laying out the notes", progress: 0 });
   const [lit, setLit] = useState<number | null>(null);
   const [kind, setKind] = useState<Kind | null>(null);
@@ -112,6 +116,19 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
   const [timeLit, setTimeLit] = useState<Set<number> | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string | null>(here);
+
+  // Coming back: the open note is the selected one (it may have changed while away), and if notes
+  // were added or removed meanwhile, everything is loaded again.
+  const loadedFor = useRef(noteIds);
+  useEffect(() => {
+    if (!visible) return;
+    setSelected(here);
+    if (loadedFor.current !== noteIds) {
+      loadedFor.current = noteIds;
+      setAttempt((a) => a + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
   const [hovered, setHovered] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(storedWidth);
@@ -155,7 +172,8 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    // Hidden, it measures nothing; keep the last size until it's shown again.
+    const observer = new ResizeObserver(() => el.clientWidth > 0 && setSize({ w: el.clientWidth, h: el.clientHeight }));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -314,22 +332,26 @@ export default function LandscapeView({ here, shelf, onOpen, onMap, onLinkNotes,
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
   useEffect(() => {
-    if (!selected || selected === here) return;
+    if (!visible || !selected || selected === here) return;
     const note = byId.get(selected);
     if (!note) return;
     const timer = window.setTimeout(() => selectRef.current(note), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [selected, here, byId]);
+  }, [visible, selected, here, byId]);
 
   /** Back to the editor, with the selected note open (or as it was, if none is selected or it's already open). */
   const leave = () => (selectedNote && selectedNote.id !== here ? onOpen(selectedNote) : onClose());
   if (leaveRef) leaveRef.current = leave;
 
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const keys = useRef({ leave, zoom, shelve, next, go, tab, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) });
   keys.current = { leave, zoom, shelve, next, go, tab, open: () => selectedNote && onOpen(selectedNote), map: () => selected && onMap(selected) };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Hidden, it takes no keys. Keys typed into a search box (⌘P) or an overlay are theirs, as on the Map.
+      if (!visibleRef.current || (e.target as HTMLElement).closest?.("input, textarea, .overlay")) return;
       const k = keys.current;
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
       if (e.key === "Escape") k.leave();
