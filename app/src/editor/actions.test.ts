@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cut, headingItems, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
+import { WRAPS, cut, headingItems, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
 import { Units, type Unit } from "./units";
 
 const doc = "# A\n\nOne. Two.\n\nThree.\n\n## A1\n\nIn A1.\n\n# B\n\nIn B.";
@@ -270,5 +270,58 @@ describe("a selection across parents", () => {
     const text = "# A\n\nOne.\n\n# B\n\nTwo.\n\nThree.";
     const u = new Units(text);
     expect(moveRun(text, [u.blocks[0], u.blocks[1]], 1)).toBeNull();
+  });
+});
+
+describe("ms and md: surround", () => {
+  const one = (text: string, level: Unit["level"], words: string): Unit => ({ level, from: text.indexOf(words), to: text.indexOf(words) + words.length });
+  const sel = (e: ReturnType<typeof surround>) => e!.text.slice(e!.select!.from, e!.select!.to);
+
+  it("wraps a word, keeping the wrapped word selected", () => {
+    const text = "A big idea.";
+    const e = surround(text, [one(text, "word", "big")], WRAPS["*"])!;
+    expect(e.text).toBe("A **big** idea.");
+    expect(sel(e)).toBe("**big**");
+    expect(surround(text, [one(text, "word", "big")], WRAPS['"'])!.text).toBe("A “big” idea.");
+  });
+
+  it("wraps a paragraph's words, not its list marker, and a section's heading text", () => {
+    expect(surround("- an item", [{ level: "block", from: 0, to: 9 }], WRAPS["_"])!.text).toBe("- _an item_");
+    expect(surround("## Part ##\n\nText.", [{ level: "section", from: 0, to: 17 }], WRAPS["*"])!.text).toBe("## **Part** ##\n\nText.");
+  });
+
+  it("wraps several words as one, a paragraph at a time", () => {
+    const text = "One two.\n\nThree four.";
+    const run = [one(text, "word", "two"), one(text, "word", "Three")];
+    expect(surround(text, run, WRAPS["*"])!.text).toBe("One **two.**\n\n**Three** four.");
+  });
+
+  it("md unlinks a link, keeping its text", () => {
+    const text = "See [the note](./202001010900-a.md) now.";
+    const link = one(text, "link", "[the note](./202001010900-a.md)");
+    const e = unwrap(text, link)!;
+    expect(e.text).toBe("See the note now.");
+    expect(sel(e)).toBe("the note");
+    expect(unwrap("Go [[202001010900-a|there]].", one("Go [[202001010900-a|there]].", "link", "[[202001010900-a|there]]"))!.text).toBe("Go there.");
+    expect(unwrap("At https://example.com ok", one("At https://example.com ok", "link", "https://example.com"))).toBeNull();
+  });
+
+  it("md removes the innermost wrapping around a word", () => {
+    const text = "A **big _new_ idea** here.";
+    expect(unwrap(text, one(text, "word", "new"))!.text).toBe("A **big new idea** here.");
+    expect(unwrap(text, one(text, "word", "idea"))!.text).toBe("A big _new_ idea here.");
+    expect(unwrap("No wrapping here.", one("No wrapping here.", "word", "wrapping"))).toBeNull();
+  });
+
+  it("md removes wrapping that's part of the unit: code, or a wrapped sentence", () => {
+    const text = "Run `make` now.";
+    expect(unwrap(text, one(text, "word", "`make`"))!.text).toBe("Run make now.");
+    expect(unwrap("**All of it.**", { level: "sentence", from: 0, to: 14 })!.text).toBe("All of it.");
+  });
+
+  it("ms then md gives back the original", () => {
+    const text = "A big idea.";
+    const e = surround(text, [one(text, "word", "big")], WRAPS["("])!;
+    expect(unwrap(e.text, e.select!)!.text).toBe(text);
   });
 });

@@ -321,3 +321,128 @@ export function hrefOf(link: string): string {
   const bare = link.replace(/^<(.*)>$/, "$1");
   return /^www\./i.test(bare) ? `https://${bare}` : bare;
 }
+
+/** What ms wraps with, by the key typed after it; md removes these too, and straight quotes. */
+export const WRAPS: Record<string, [string, string]> = { "*": ["**", "**"], _: ["_", "_"], '"': ["“", "”"], "`": ["`", "`"], "(": ["(", ")"] };
+/** Pairs md recognises, longest first so ** is found before *. */
+const PAIRS: [string, string][] = [["**", "**"], ["__", "__"], ["*", "*"], ["_", "_"], ["`", "`"], ["“", "”"], ['"', '"'], ["‘", "’"], ["(", ")"]];
+
+/** The words of a unit: without a list marker or heading #s, a section's heading text only, trimmed. */
+function wordsOf(text: string, unit: Unit): { from: number; to: number } {
+  let from = unit.level === "block" || unit.level === "section" ? contentStart(text, unit) : unit.from;
+  let to = unit.to;
+  if (unit.level === "section") {
+    const lineEnd = text.indexOf("\n", unit.from);
+    to = lineEnd < 0 || lineEnd > unit.to ? unit.to : lineEnd;
+    const closing = /\s#+\s*$/.exec(text.slice(from, to));
+    if (closing) to -= closing[0].length;
+  }
+  while (to > from && /\s/.test(text[to - 1])) to--;
+  while (from < to && /\s/.test(text[from])) from++;
+  return { from, to };
+}
+
+/** Selects the same unit after an edit: whole paragraphs and sections again, or the changed words. */
+function reselect(next: string, unit: Unit, from: number, to: number): Unit | null {
+  if (unit.level === "block" || unit.level === "section") return unitAt(next, unit.level, unit.from);
+  return { level: unit.level === "link" ? "word" : unit.level, from, to };
+}
+
+/**
+ * ms: wraps each unit's words in `wrap` (bold, italic, quotes, code, brackets). A run of words or
+ * sentences is wrapped as one, a paragraph at a time if it runs across paragraphs.
+ */
+export function surround(text: string, run: Unit[], wrap: [string, string]): Edit | null {
+  if (!run.length) return null;
+  const [open, close] = wrap;
+  const big = run[0].level === "block" || run[0].level === "section";
+  let ranges: { from: number; to: number }[];
+  if (big) ranges = run.map((u) => wordsOf(text, u));
+  else {
+    // One range, split where it crosses a blank line (Markdown doesn't carry ** across paragraphs).
+    const from = run[0].from;
+    const to = run[run.length - 1].to;
+    ranges = [];
+    const gap = /\n[ \t]*\n\s*/g;
+    let start = from;
+    for (const m of text.slice(from, to).matchAll(gap)) {
+      ranges.push({ from: start, to: from + m.index });
+      start = from + m.index + m[0].length;
+    }
+    ranges.push({ from: start, to });
+  }
+  ranges = ranges.filter((r) => r.to > r.from);
+  if (!ranges.length) return null;
+  let next = text;
+  for (const r of [...ranges].reverse()) next = next.slice(0, r.from) + open + next.slice(r.from, r.to) + close + next.slice(r.to);
+  const added = (open.length + close.length) * ranges.length;
+  const first = run[0];
+  if (run.length > 1) return { text: next, select: { level: first.level === "link" ? "word" : first.level, from: first.from, to: run[run.length - 1].to + added } };
+  return { text: next, select: reselect(next, first, ranges[0].from, ranges[0].to + added) };
+}
+
+/** Where a symmetric marker like * at `i` is a real one: not part of a longer run of the same character. */
+function lone(text: string, i: number, mark: string): boolean {
+  const c = mark[0];
+  return text[i - 1] !== c && text[i + mark.length] !== c;
+}
+
+/**
+ * md: removes the innermost wrapping around or inside a unit. A link becomes its text; words
+ * wrapped in bold, italic, code, quotes or brackets lose them. Null if there's nothing to remove
+ * (or it's a bare web address, which has no text apart from the link).
+ */
+export function unwrap(text: string, unit: Unit): Edit | null {
+  const r = wordsOf(text, unit);
+  const own = text.slice(r.from, r.to);
+  const done = (from: number, to: number, insert: string, select: { from: number; to: number }): Edit => {
+    const next = text.slice(0, from) + insert + text.slice(to);
+    return { text: next, select: reselect(next, unit, select.from, select.to) };
+  };
+
+  // The unit is a link, or holds just one: unlink it.
+  const links = [...own.matchAll(new RegExp(LINK.source, "gu"))];
+  const link = links.length === 1 && (unit.level === "link" || links[0][0] === own) ? links[0] : null;
+  if (link) {
+    const from = r.from + link.index!;
+    const wiki = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(link[0]);
+    const md = /^\[([^\]\n]*)\]\(/.exec(link[0]);
+    const words = wiki ? (wiki[2] ?? wiki[1]).trim() : md ? md[1] : null;
+    if (words === null) return null;
+    return done(from, from + link[0].length, words, { from, to: from + words.length });
+  }
+
+  // The unit's words are wrapped, e.g. `code` or **a whole sentence**.
+  for (const [open, close] of PAIRS) {
+    if (own.length > open.length + close.length && own.startsWith(open) && own.endsWith(close)) {
+      const inner = own.slice(open.length, own.length - close.length);
+      return done(r.from, r.to, inner, { from: r.from, to: r.from + inner.length });
+    }
+  }
+
+  // Something wraps the unit, inside its paragraph: the innermost pair around it.
+  const block = new Units(text).blocks.filter((b) => b.from <= r.from && r.to <= b.to).pop();
+  if (!block) return null;
+  let best: { open: number; close: number; o: string; c: string } | null = null;
+  for (const [o, c] of PAIRS) {
+    const symmetric = o === c;
+    let open = text.lastIndexOf(o, r.from - o.length);
+    while (open >= block.from && symmetric && !lone(text, open, o)) open = text.lastIndexOf(o, open - 1);
+    if (open < block.from) continue;
+    let close = text.indexOf(c, r.to);
+    while (close >= 0 && close < block.to && symmetric && !lone(text, close, c)) close = text.indexOf(c, close + 1);
+    if (close < 0 || close + c.length > block.to) continue;
+    // A symmetric marker opens only if an even number of them come before it in the paragraph.
+    if (symmetric) {
+      let before = 0;
+      for (let i = text.indexOf(o, block.from); i >= 0 && i < open; i = text.indexOf(o, i + o.length)) if (lone(text, i, o)) before++;
+      if (before % 2) continue;
+    }
+    if (!best || open > best.open) best = { open, close, o, c };
+  }
+  if (!best) return null;
+  const inner = text.slice(best.open + best.o.length, best.close);
+  const from = unit.from - best.o.length;
+  const next = text.slice(0, best.open) + inner + text.slice(best.close + best.c.length);
+  return { text: next, select: reselect(next, { ...unit, from: unit.from - (unit.from > best.open ? best.o.length : 0) }, from, from + (unit.to - unit.from)) };
+}

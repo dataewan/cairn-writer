@@ -14,7 +14,7 @@ import { Decoration, EditorView, keymap, showPanel, type Panel } from "@codemirr
 import { noteIdFromUrl } from "../links";
 import { togglePeekAtCursor } from "./peek";
 import { Units, type Unit } from "./units";
-import { cut, headingItems, indentItem, indentItems, linkIn, linkUnit, moveRun, noteFrom, paste, shiftHeadings, unitAt, type Edit, type HeadingItem, type Register } from "./actions";
+import { WRAPS, cut, headingItems, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, noteFrom, paste, shiftHeadings, unitAt, type Edit, type HeadingItem, type Register } from "./actions";
 
 /** What normal mode asks of the app around the editor. */
 export type ModalHost = {
@@ -132,7 +132,10 @@ function runIn(text: string, range: Unit): Unit[] {
   const level = range.level === "link" ? "word" : range.level;
   const units = new Units(text);
   const run: Unit[] = [];
-  for (let u: Unit | null = unitAt(text, level, range.from); u && (u.to <= range.to || !run.length); u = units.extendStep(u, 1)) run.push(u);
+  const first = unitAt(text, level, range.from);
+  // A range that isn't a unit's start (e.g. **big**, just wrapped) stays as it is, rather than becoming what holds it.
+  if (!first || first.from !== range.from) return [range];
+  for (let u: Unit | null = first; u && (u.to <= range.to || !run.length); u = units.extendStep(u, 1)) run.push(u);
   return run;
 }
 export const unitOf = (state: EditorState): Unit | null => state.field(modalState, false)?.unit ?? null;
@@ -437,6 +440,13 @@ const linkTo = withHost((host, view, unit) =>
   }),
 );
 
+/** ms then a key: wrap the selection in bold, italic, quotes, code or brackets. */
+const surroundSelection = (wrap: [string, string]) =>
+  withUnit((view, _unit, text) => apply(view, surround(text, runOf(view.state), wrap), "input"));
+
+/** md: unlink the selected link, or remove the wrapping around the selection. */
+const unwrapSelection = withUnit((view, unit, text) => apply(view, unwrap(text, unit), "input"));
+
 /** Space h: go to a heading, picked from a list. */
 const goToHeading = withHost((host, view, _unit, text) =>
   host.pickHeading(headingItems(text), "Go to a heading", (h) => {
@@ -506,10 +516,16 @@ const commands: Record<string, Command> = {
   " s": shelve,
   " m": openMap,
   " h": goToHeading,
+  md: unwrapSelection,
+  ...Object.fromEntries(Object.entries(WRAPS).map(([key, wrap]) => [`ms${key}`, surroundSelection(wrap)])),
 };
 
-/** Shown at the bottom of the editor after Space, so the keys don't need remembering. */
-const SPACE_HINT = "n new note from this · l link it to a note · h go to a heading · p peek · s shelve the linked note · m map · Esc cancel";
+/** Shown at the bottom of the editor after a prefix (Space, m, ms), so the keys don't need remembering. */
+const HINTS: Record<string, string> = {
+  " ": "n new note from this · l link it to a note · h go to a heading · p peek · s shelve the linked note · m map · Esc cancel",
+  m: "s surround with… · d remove the link or wrapping around this · Esc cancel",
+  ms: "* bold · _ italic · \" quotes · ` code · ( brackets · Esc cancel",
+};
 
 /** Shown while a count is being typed. */
 function countHint(view: EditorView): Panel {
@@ -520,17 +536,23 @@ function countHint(view: EditorView): Panel {
   return { dom, top: false, update: (u) => show(u.state) };
 }
 
-function spaceHint(): Panel {
+function prefixHint(view: EditorView): Panel {
   const dom = document.createElement("div");
   dom.className = "cm-space-hint";
-  dom.textContent = SPACE_HINT;
-  return { dom, top: false };
+  const show = (state: EditorState) => (dom.textContent = HINTS[state.field(modalState).pending] ?? "");
+  show(view.state);
+  return { dom, top: false, update: (u) => show(u.state) };
 }
 
 /** The keys a count repeats. */
 const counted = new Set(["h", "j", "k", "l", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "S-ArrowUp", "S-ArrowDown", "J", "K", ">", "<"]);
 
-const prefixes = new Set(Object.keys(commands).filter((k) => k.length > 1 && !k.startsWith("Arrow") && !k.startsWith("S-") && k !== "Escape").map((k) => k[0]));
+/** Every half-typed command: g and Space, m and then ms. */
+const prefixes = new Set(
+  Object.keys(commands)
+    .filter((k) => k.length > 1 && !k.startsWith("Arrow") && !k.startsWith("S-") && k !== "Escape")
+    .flatMap((k) => Array.from({ length: k.length - 1 }, (_, i) => k.slice(0, i + 1))),
+);
 
 export function handleKey(view: EditorView, e: KeyboardEvent): boolean {
   const state = view.state.field(modalState, false);
@@ -561,8 +583,8 @@ export function handleKey(view: EditorView, e: KeyboardEvent): boolean {
     if (clear) view.dispatch(clear);
     return counted.has(key) ? command(view, state.count || 1) : command(view);
   }
-  if (!state.pending && prefixes.has(e.key)) {
-    view.dispatch({ effects: [setPending.of(e.key), setCount.of(0)] });
+  if (prefixes.has(key)) {
+    view.dispatch({ effects: [setPending.of(key), setCount.of(0)] });
     return true;
   }
   if (clear) view.dispatch(clear);
@@ -613,7 +635,7 @@ export function modal(onMode: (mode: Mode) => void, host: { current: ModalHost }
   return [
     modalState,
     hostFacet.of(host),
-    showPanel.compute([modalState], (s) => (s.field(modalState).pending === " " ? spaceHint : s.field(modalState).count ? countHint : null)),
+    showPanel.compute([modalState], (s) => (HINTS[s.field(modalState).pending] ? prefixHint : s.field(modalState).count ? countHint : null)),
     highlight,
     Prec.highest(keymap.of([{ any: handleKey }])),
     EditorView.editorAttributes.compute([modalState], (s) => ({ class: s.field(modalState).mode === "normal" ? "cm-mode-normal" : "cm-mode-insert" })),

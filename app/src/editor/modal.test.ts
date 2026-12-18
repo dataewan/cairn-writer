@@ -128,3 +128,23 @@ describe("keys, through the whole extension", () => {
     expect(selected()).toBe("# C\n\nw");
   });
 });
+
+describe("ms and md, through the keys", () => {
+  it("ms* bolds the selected word, and md takes it off again", () => {
+    const text = "A big idea.";
+    const view = { state: EditorState.create({ doc: text, selection: { anchor: 0 }, extensions: [modal(() => {}, { current: {} as ModalHost })] }) } as unknown as EditorView & { state: EditorState };
+    view.dispatch = ((...specs: TransactionSpec[]) => ((view as { state: EditorState }).state = view.state.update(...specs).state)) as unknown as EditorView["dispatch"];
+    const press = (...keys: string[]) => keys.forEach((k) => handleKey(view, { key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false } as KeyboardEvent));
+    press("l", "l", "j");
+    press("m", "s", "*");
+    expect(view.state.doc.toString()).toBe("A **big** idea.");
+    // The wrapped word stays selected, asterisks and all.
+    const u = unitOf(view.state)!;
+    expect(view.state.doc.sliceString(u.from, u.to)).toBe("**big**");
+    press("m", "d");
+    expect(view.state.doc.toString()).toBe(text);
+    // A stray key after m does nothing.
+    press("m", "x");
+    expect(view.state.doc.toString()).toBe(text);
+  });
+});

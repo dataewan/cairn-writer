@@ -643,4 +643,6 @@ const SHORTCUTS: [string, string][] = [
   ["Modal: Space l  gd", "link this to a note; follow the link"],
   ["Modal: Space p s m", "peek at, or shelve, the linked note; the Map"],
   ["Modal: Space h", "go to a heading, picked from a list"],
+  ["Modal: ms* ms_ ms\" ms` ms(", "wrap in bold, italic, quotes, code, brackets"],
+  ["Modal: md", "unlink the link, or remove the wrapping around this"],
 ];

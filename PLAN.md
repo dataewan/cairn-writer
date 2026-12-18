@@ -354,7 +354,7 @@ A number before a key repeats it: `3j` steps down three units, `5J` moves the se
 3. Links and notes: Space n, Space l, gd, Space p, Space s, Space m. Add the modal keys to *Shortcuts*. *Done*, along with selecting several (v, ⇧↓ ⇧↑).
 4. Space h, to go to a heading. *Done.* (Space t, to move the selection under a heading, was tried and dropped: J K and d p do the job.)
 5. Counts. *Done.* A counted J K or > < is one change, so u undoes it all; it goes as far as it can and stops there.
-6. Surround: ms and md, starting with md to unlink.
+6. Surround: ms and md, starting with md to unlink. *Done.* m and ms show their keys in the hint bar, as Space does. A section wraps its heading text; several words wrap as one, a paragraph at a time; md does nothing on a bare web address.
 
 ### Open questions
 
