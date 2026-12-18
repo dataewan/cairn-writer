@@ -232,3 +232,28 @@ describe("moving subsections between sections", () => {
     expect(moveUnit(text, sec("## B1"), 1)).toBeNull();
   });
 });
+
+describe("gd finds every kind of link", () => {
+  const href = (text: string) => linkIn(text, { level: "block", from: 0, to: text.length })?.href;
+  it("bare and angle-bracket web addresses", () => {
+    expect(href("Watch https://www.youtube.com/watch?v=rECHcoGIJNU&t=466 later.")).toBe("https://www.youtube.com/watch?v=rECHcoGIJNU&t=466");
+    expect(href("See https://example.com/a.")).toBe("https://example.com/a");
+    expect(href("(see https://example.com/x)")).toBe("https://example.com/x");
+    expect(href("At www.example.com, today")).toBe("https://www.example.com");
+    expect(href("Mail <mailto:a@b.com> now")).toBe("mailto:a@b.com");
+  });
+  it("Markdown links with brackets, titles or angle brackets in the address", () => {
+    expect(href("[Foo](https://en.wikipedia.org/wiki/Foo_(bar)) yes")).toBe("https://en.wikipedia.org/wiki/Foo_(bar)");
+    expect(href('[A](./202001010900-a.md "A note")')).toBe("./202001010900-a.md");
+    expect(href("[A](<./202001010900-a.md>)")).toBe("./202001010900-a.md");
+  });
+  it("wiki links with a heading or label", () => {
+    expect(href("[[202001010900-a#Part|label]]")).toBe("./202001010900-a.md");
+  });
+  it("a bare address is one word, a link", () => {
+    const text = "Watch https://example.com/a.b?c=d now.";
+    const u = new Units(text);
+    const words = u.words(u.sentences(u.blocks[0])[0]);
+    expect(words.map((w) => [text.slice(w.from, w.to), w.level])).toEqual([["Watch", "word"], ["https://example.com/a.b?c=d", "link"], ["now", "word"]]);
+  });
+});

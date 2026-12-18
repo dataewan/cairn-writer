@@ -29,6 +29,13 @@ function endOf(lines: string[], starts: number[], start: number, end: number): n
   return starts[last] + lines[last].length;
 }
 
+/**
+ * A link, in any form a note uses: [[wiki]], [text](url) (one level of brackets allowed inside the
+ * url, as in Wikipedia's), <https://autolink>, or a bare https:// or www. address (not ending in
+ * punctuation). Not images.
+ */
+export const LINK = /\[\[[^\]\n]+\]\]|(?<!!)\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"\n]*")?\)|<(?:https?|mailto):[^>\s]+>|(?<![\w(<\/])(?:https?:\/\/|www\.)[^\s<>()\[\]]*(?:\([^\s()]*\)[^\s<>()\[\]]*)*[^\s<>()\[\].,;:!?'"’”*_]/g;
+
 const isCode = (line: string) => /^\s*(```|~~~)/.test(line);
 
 export class Units {
@@ -136,11 +143,11 @@ export class Units {
     return this.blocks.flatMap((b) => this.sentences(b));
   }
 
-  /** The links inside a range, Markdown or [[wiki]] style (not images). */
+  /** The links inside a range: Markdown, [[wiki]], autolinks and bare web addresses (not images). */
   links(range: { from: number; to: number }): Unit[] {
     const out: Unit[] = [];
     const slice = this.text.slice(range.from, range.to);
-    for (const m of slice.matchAll(/\[\[[^\]\n]+\]\]|(?<!!)\[[^\]\n]*\]\([^)\n]*\)/g)) out.push({ level: "link", from: range.from + m.index, to: range.from + m.index + m[0].length });
+    for (const m of slice.matchAll(LINK)) out.push({ level: "link", from: range.from + m.index, to: range.from + m.index + m[0].length });
     return out;
   }
 
@@ -148,8 +155,9 @@ export class Units {
   words(sentence: Unit): Unit[] {
     const out: Unit[] = [];
     const slice = this.text.slice(sentence.from, sentence.to);
-    for (const m of slice.matchAll(/\[\[[^\]\n]+\]\]|(?<!!)\[[^\]\n]*\]\([^)\n]*\)|`[^`\n]+`|[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)) {
-      out.push({ level: m[0].startsWith("[") ? "link" : "word", from: sentence.from + m.index, to: sentence.from + m.index + m[0].length });
+    const word = new RegExp(`${LINK.source}|\`[^\`\n]+\`|[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*`, "gu");
+    for (const m of slice.matchAll(word)) {
+      out.push({ level: new RegExp(`^(?:${LINK.source})$`, "u").test(m[0]) ? "link" : "word", from: sentence.from + m.index, to: sentence.from + m.index + m[0].length });
     }
     return out;
   }

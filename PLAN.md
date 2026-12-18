@@ -317,6 +317,30 @@ Sentences end at . ! ? or … before a space, not inside brackets or links, so a
 | Space m | open the Map |
 | gd | follow that link (Helix's "go to definition") |
 
+### Next: from Helix
+
+Three more ideas taken from Helix, for the same job of rearranging writing and linking it.
+
+**Headings: go to, and move to** (Helix's symbol picker, Space s, which is shelve here)
+
+| Keys | Does |
+|---|---|
+| Space h | **go to a heading**: a fuzzy list of the note's headings, indented by level as in the Outline. Enter selects that section |
+| Space t | **move the selection to a heading**: the same list; Enter moves the selected section(s) or paragraph(s) there, and the selection goes with them (⌘[ comes back) |
+
+Moving to a heading puts paragraphs at the end of that section's own text, before any subsections. A section becomes that heading's last subsection, its headings shifted to fit (a `###` moved under a `#` becomes a `##`, its own subsections following). The list leaves out the selection itself and anything inside it, since a section can't move into itself. Within one note for now; moving to another note's heading can come later.
+
+**Counts**
+
+A number before a key repeats it: `3j` steps down three units, `5J` moves the selection five places (across section edges, as J does), `2>` indents twice, `3⇧↓` or `3j` while extending grows the selection by three. The number shows in the hint bar while it's being typed; Esc clears it. Counts work with h j k l and the arrows, J K, > <, and extending; other keys ignore them.
+
+**Surround** (Helix's match mode, m)
+
+| Keys | Does |
+|---|---|
+| ms then a key | wrap the selection: `*` bold (`**…**`), `_` italic, `"` quotes (“…”), `` ` `` code, `(` brackets. On a paragraph or section it wraps the text, not the list marker or heading marks |
+| md | remove the wrapping around or inside the selection, innermost first: on a link, **unlink** it, leaving its text; on bold, italic, quotes, code or brackets, leave just what was inside |
+
 ### How it's built
 
 - No Vim or Helix library: a CodeMirror extension of our own (`modal.ts`). A state field holds the mode, the selected unit and any half-typed prefix (g or Space), and a high-precedence key handler runs commands in normal mode and swallows other keys.
@@ -324,12 +348,18 @@ Sentences end at . ! ? or … before a space, not inside brackets or links, so a
 - The hierarchy is `units.ts`: pure functions over the text, built on `blockAt` and `sectionFrom` in `structure.ts`, and tested. Moving reuses `moveBlock` and `moveSection`.
 - Space n reuses the ⌘⇧N new-note prompt; Space l reuses the ⌘K note search.
 
-### Steps (each one tried before the next; all done)
+- The heading lists reuse the ⌘P list (`QuickOpen`) with headings in place of notes. Moving to a heading is a pure function in `actions.ts`, built on `sectionFrom` and `shiftHeadings`.
 
-1. The toggle, normal and insert modes, the mode indicator, moving between units (← → ↑ ↓, h j k l, gg ge), the highlight, and i a o O, Esc.
-2. Acting on the selected unit: J K, < >, d c y p P, u U.
-3. Links and notes: Space n, Space l, gd, Space p, Space s, Space m. Add the modal keys to *Shortcuts*.
+### Steps (each one tried before the next)
+
+1. The toggle, normal and insert modes, the mode indicator, moving between units (← → ↑ ↓, h j k l, gg ge), the highlight, and i a o O, Esc. *Done.*
+2. Acting on the selected unit: J K, < >, d c y p P, u U. *Done.*
+3. Links and notes: Space n, Space l, gd, Space p, Space s, Space m. Add the modal keys to *Shortcuts*. *Done*, along with selecting several (v, ⇧↓ ⇧↑).
+4. Headings: Space h to go to one, then Space t to move the selection there.
+5. Counts.
+6. Surround: ms and md, starting with md to unlink.
 
 ### Open questions
 
-- **Later, if it earns its place:** selecting several units at once, moving sentences, and `.` to repeat.
+- **Later, if it earns its place:** moving sentences, `.` to repeat, moving to a heading in another note, and more from Helix: `gr` for the notes linking to the same place, `*` then `n` to find the selected words again, `ga` for the last note, `]h [h` for the next heading from any level, and `R` to replace the selection with what was cut.
+- Should Space t keep the selection where it was rather than going with what moved? Going with it matches J K; try that first.

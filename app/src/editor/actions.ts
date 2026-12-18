@@ -3,7 +3,7 @@
 // ends up, so they're easy to test; modal.ts applies them to the editor.
 
 import { blockAt, headingLevel, moveBlock, moveSection, moveSectionAcross } from "./structure";
-import { Units, type Level, type Unit } from "./units";
+import { LINK, Units, type Level, type Unit } from "./units";
 
 /** Text in the register, and the level it was cut from, which decides how it pastes. */
 export type Register = { text: string; level: Level };
@@ -293,9 +293,21 @@ export function linkUnit(text: string, unit: Unit, id: string): { from: number; 
 
 /** gd, Space p and Space s: the link a unit is, or the first link in it. */
 export function linkIn(text: string, unit: Unit): { from: number; to: number; href: string } | null {
-  const slice = text.slice(unit.from, unit.to);
-  const m = /\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]|(?<!!)\[[^\]\n]*\]\(([^)\n]*)\)/.exec(slice);
+  const m = new RegExp(LINK.source, "u").exec(text.slice(unit.from, unit.to));
   if (!m) return null;
-  const href = m[1] !== undefined ? `./${m[1].trim()}.md` : m[2].trim();
-  return { from: unit.from + m.index, to: unit.from + m.index + m[0].length, href };
+  return { from: unit.from + m.index, to: unit.from + m.index + m[0].length, href: hrefOf(m[0]) };
+}
+
+/** Where a link (as LINK matches it) goes. */
+export function hrefOf(link: string): string {
+  const wiki = /^\[\[([^\]|#\n]*)/.exec(link);
+  if (wiki) return `./${wiki[1].trim()}.md`;
+  const md = /^\[[^\]\n]*\]\((.*)\)$/.exec(link);
+  if (md) {
+    // Drop a "title", and <angle brackets> around the address.
+    const url = md[1].trim().replace(/\s+"[^"]*"$/, "");
+    return url.replace(/^<(.*)>$/, "$1");
+  }
+  const bare = link.replace(/^<(.*)>$/, "$1");
+  return /^www\./i.test(bare) ? `https://${bare}` : bare;
 }
