@@ -8,9 +8,11 @@
 // cursor at its start, so live preview doesn't reveal the Markdown of a whole section.
 
 import { completionStatus } from "@codemirror/autocomplete";
+import { redo, undo } from "@codemirror/commands";
 import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Text, type TransactionSpec } from "@codemirror/state";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 import { Units, type Unit } from "./units";
+import { cut, indentItem, moveUnit, paste, shiftHeadings, unitAt, type Edit, type Register } from "./actions";
 
 export type Mode = "normal" | "insert";
 
@@ -110,6 +112,99 @@ const into = go((u, x) => u.into(x));
 const down = go((u, x) => u.step(x, 1));
 const up = go((u, x) => u.step(x, -1));
 
+/** Replaces the document with an edit's text (changing only the part that differs) and selects its unit. */
+function apply(view: EditorView, edit: Edit | null, userEvent: string): boolean {
+  if (!edit) return true;
+  const old = view.state.doc.toString();
+  const next = edit.text;
+  let start = 0;
+  while (start < old.length && start < next.length && old[start] === next[start]) start++;
+  let end = 0;
+  while (end < old.length - start && end < next.length - start && old[old.length - 1 - end] === next[next.length - 1 - end]) end++;
+  const changes = { from: start, to: old.length - end, insert: next.slice(start, next.length - end) };
+  if (edit.select) view.dispatch({ ...select(edit.select), changes, userEvent });
+  else view.dispatch({ changes, effects: setUnit.of(null), userEvent });
+  return true;
+}
+
+/** Runs `f` on the selected unit, if there is one. */
+const withUnit =
+  (f: (view: EditorView, unit: Unit, text: string) => boolean): Command =>
+  (view) => {
+    const unit = unitOf(view.state);
+    return unit ? f(view, unit, view.state.doc.toString()) : true;
+  };
+
+/** What d and y last took, for p and P. Also put on the system clipboard. */
+let register: Register | null = null;
+function keep(text: string, unit: Unit) {
+  register = { text, level: unit.level };
+  navigator.clipboard?.writeText(text).catch(() => {});
+}
+
+const move = (dir: 1 | -1) => withUnit((view, unit, text) => apply(view, moveUnit(text, unit, dir), "move"));
+
+/** > and <: in a list, indent or outdent the item; otherwise, demote or promote the section's headings. */
+const shift = (by: 1 | -1) =>
+  withUnit((view, unit, text) => {
+    if (unit.level !== "section") {
+      const item = indentItem(text, unit.from, by, unit.level);
+      if (item) return apply(view, item, "input.indent");
+      // A list item that can't go that way stays put, rather than shifting the section.
+      if (/^\s*([-*+]|\d+[.)])\s/.test(view.state.doc.lineAt(unit.from).text)) return true;
+    }
+    const section = unitsOf(view.state.doc).sectionOf(unit);
+    const edit = section && shiftHeadings(text, section, by);
+    // Keep the same unit selected if it wasn't the section itself.
+    if (edit && unit.level !== "section") edit.select = unitAt(edit.text, unit.level, unit.from + by * countHeadings(text, section.from, unit.from));
+    return apply(view, edit, "input");
+  });
+
+/** How many headings start between two offsets (each gains or loses a # when levels shift). */
+function countHeadings(text: string, from: number, to: number): number {
+  return text.slice(from, to).split("\n").filter((l) => /^#{1,6}(\s|$)/.test(l)).length;
+}
+
+/** The text d and y take: a list item comes with its nested items. */
+const taken = (view: EditorView, unit: Unit, text: string) => {
+  const whole = unitsOf(view.state.doc).full(unit);
+  return text.slice(whole.from, whole.to);
+};
+
+const del = withUnit((view, unit, text) => {
+  keep(taken(view, unit, text), unit);
+  return apply(view, cut(text, unit), "delete.cut");
+});
+
+const change = withUnit((view, unit, text) => {
+  keep(text.slice(unit.from, unit.to), unit);
+  view.dispatch({ changes: { from: unit.from, to: unit.to }, selection: { anchor: unit.from }, effects: setMode.of("insert"), userEvent: "delete.cut" });
+  return true;
+});
+
+const yank = withUnit((view, unit, text) => {
+  keep(taken(view, unit, text), unit);
+  return true;
+});
+
+const put = (where: 1 | -1) =>
+  withUnit((view, unit, text) => {
+    if (!register) return true;
+    return apply(view, paste(text, unit, register, where, unitsOf(view.state.doc)), "input.paste");
+  });
+
+/** u and U: undo and redo, then select the unit (at the same level) where the change was. */
+const history =
+  (f: Command): Command =>
+  (view) => {
+    const level = unitOf(view.state)?.level ?? "block";
+    if (!f(view)) return true;
+    const text = view.state.doc.toString();
+    const unit = text.trim() ? unitAt(text, level, view.state.selection.main.head) : null;
+    view.dispatch(unit ? select(unit) : { effects: setUnit.of(null) });
+    return true;
+  };
+
 const insert =
   (at: "start" | "end" | "below" | "above"): Command =>
   (view) => {
@@ -133,6 +228,17 @@ const commands: Record<string, Command> = {
   a: insert("end"),
   o: insert("below"),
   O: insert("above"),
+  J: move(1),
+  K: move(-1),
+  ">": shift(1),
+  "<": shift(-1),
+  d: del,
+  c: change,
+  y: yank,
+  p: put(1),
+  P: put(-1),
+  u: history(undo),
+  U: history(redo),
 };
 
 const prefixes = new Set(Object.keys(commands).filter((k) => k.length > 1 && !k.startsWith("Arrow")).map((k) => k[0]));
@@ -200,11 +306,10 @@ export function modal(onMode: (mode: Mode) => void) {
       const after = u.state.field(modalState, false)?.mode;
       if (after && before !== after) onMode(after);
     }),
-    // A click in normal mode selects the paragraph (or section heading) clicked on.
+    // A click in normal mode goes to insert mode where you clicked.
     EditorState.transactionExtender.of((tr) => {
       if (!tr.isUserEvent("select.pointer") || tr.startState.field(modalState, false)?.mode !== "normal") return null;
-      const unit = unitsOf(tr.newDoc).at(tr.newSelection.main.head);
-      return unit ? { effects: setUnit.of(unit) } : null;
+      return { effects: setMode.of("insert") };
     }),
     // Typing straight into the text (IME, dictation) only happens in insert mode.
     EditorState.transactionFilter.of((tr) => {

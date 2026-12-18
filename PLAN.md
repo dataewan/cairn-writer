@@ -279,14 +279,14 @@ Helix's idea (select, then act) adapted for prose: instead of characters, words 
 
 **Moving between units**
 
-Normal mode always has one unit selected, highlighted, with a bar down the side of the section it's in. Units form a hierarchy: **section → paragraph (or list item, table, code block) → sentence → link**.
+Normal mode always has one unit selected, highlighted, with a bar down the side of the section it's in. Units form a hierarchy: **section → paragraph (or list item, table, code block) → sentence → link**. Every list item is a unit, including nested ones; a parent item holds its nested items, so moving or cutting it takes them along.
 
 | Key | Does |
 |---|---|
 | ← → (or h l) | step out to the unit holding this one, or in to the first unit inside it. A section's first unit is its first paragraph, or its first subsection if it has no text of its own |
 | ↑ ↓ (or k j) | the previous or next unit at the same level, across paragraphs and sections. A section moves among sections at its level or above |
 | gg ge | the first or last unit at this level |
-| click | selects the paragraph clicked on |
+| click | goes to insert mode where you clicked |
 
 Sentences end at . ! ? or … before a space, not inside brackets or links, so abbreviations like "e.g." split a sentence; good enough to start with.
 
@@ -295,11 +295,11 @@ Sentences end at . ! ? or … before a space, not inside brackets or links, so a
 | Key | Does |
 |---|---|
 | J K | move the selected paragraph or section down or up past its sibling, keeping it selected (as ⌥↓ ⌥↑) |
-| < > | promote or demote the selected section: every heading in it goes up or down a level |
-| d | cut |
-| c | cut and go to insert mode |
+| < > | in a list, outdent or indent the item (with its nested items): > nests it under the item above, < moves it out to its parent's level. Elsewhere, promote or demote the section: every heading in it goes up or down a level |
+| d | cut, with the blank lines or space that separated it, so no gap is left |
+| c | cut just the unit's text and type in its place |
 | y | copy |
-| p P | paste after or before the selection; a cut section pastes as whole blocks |
+| p P | paste after or before. Paragraphs and sections paste as whole blocks after or before the paragraph or section the selection is in; sentences and links paste beside the selected unit. What's cut stays available across files, so sections can move between drafts, and it also goes on the system clipboard |
 | u U | undo and redo |
 
 **Space: links and notes** (Helix's space menu, shown as a small hint after Space)

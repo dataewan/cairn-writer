@@ -118,3 +118,22 @@ describe("stepping up and down", () => {
     expect(u.at(doc.indexOf("## Part A"))!.level).toBe("section");
   });
 });
+
+describe("nested list items", () => {
+  const list = "- one. More.\n  - one a\n  - one b\n- two";
+  const n = new Units(list);
+  const t = (x: Unit | null) => (x ? list.slice(x.from, x.to) : null);
+
+  it("are units of their own, selected as just their own text", () => {
+    expect(n.blocks.map(t)).toEqual(["- one. More.", "  - one a", "  - one b", "- two"]);
+    expect(t(n.full(n.blocks[0]))).toBe("- one. More.\n  - one a\n  - one b");
+    expect(t(n.step(n.blocks[1], -1))).toBe("- one. More.");
+    expect(t(n.step(n.blocks[0], 1))).toBe("  - one a");
+    expect(t(n.at(list.indexOf("one b")))).toBe("  - one b");
+  });
+
+  it("give a parent only its own sentences", () => {
+    expect(n.sentences(n.blocks[0]).map(t)).toEqual(["one.", "More."]);
+    expect(n.allSentences().map(t)).toEqual(["one.", "More.", "one a", "one b", "two"]);
+  });
+});

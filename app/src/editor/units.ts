@@ -34,6 +34,8 @@ export class Units {
   readonly sections: Section[] = [];
   readonly blocks: Unit[] = [];
   private sentenceCache = new Map<number, Unit[]>();
+  /** Where a list item ends including the items nested in it, when that's further than its own text. */
+  private fullTo = new Map<number, number>();
 
   constructor(readonly text: string) {
     const lines = text.split("\n");
@@ -54,8 +56,39 @@ export class Units {
       }
       const r = blockAt(lines, i) ?? { start: i, end: i + 1 };
       this.blocks.push({ level: "block", from: starts[r.start], to: endOf(lines, starts, r.start, r.end) });
+      // Items nested in a list item are units too.
+      if (LIST_MARKER.test(line)) {
+        for (let k = r.start + 1; k < r.end; k++) {
+          if (!LIST_MARKER.test(lines[k])) continue;
+          const nested = blockAt(lines, k);
+          if (nested) this.blocks.push({ level: "block", from: starts[nested.start], to: endOf(lines, starts, nested.start, nested.end) });
+        }
+      }
       i = Math.max(r.end, i + 1);
     }
+    // A list item is selected as just its own text; its nested items are remembered, so moving
+    // or cutting it takes them along.
+    this.blocks.forEach((b, i) => {
+      const child = this.blocks[i + 1];
+      if (child && child.from < b.to) {
+        let end = child.from;
+        while (end > b.from && /\s/.test(text[end - 1])) end--;
+        this.fullTo.set(b.from, b.to);
+        b.to = end;
+      }
+    });
+  }
+
+  /** A block with the list items nested in it. */
+  full(block: Unit): Unit {
+    return block.level === "block" ? { ...block, to: this.fullTo.get(block.from) ?? block.to } : block;
+  }
+
+  /** The innermost block holding `from..to`. */
+  private blockAround(from: number, to: number): Unit | undefined {
+    let best: Unit | undefined;
+    for (const b of this.blocks) if (b.from <= from && to <= b.to) best = b;
+    return best;
   }
 
   /** A block's sentences; none for code or tables. */
@@ -122,7 +155,7 @@ export class Units {
 
   /** The unit to start on at `pos`: the block there, else the section, else the next block. */
   at(pos: number): Unit | null {
-    const block = this.blocks.find((b) => b.from <= pos && pos <= b.to);
+    const block = this.blockAround(pos, pos);
     if (block) return block;
     const section = this.sectionAround(pos, pos, false);
     if (section) return section;
@@ -144,9 +177,9 @@ export class Units {
   out(u: Unit): Unit | null {
     switch (u.level) {
       case "link":
-        return this.allSentences().find((s) => s.from <= u.from && u.to <= s.to) ?? this.blocks.find((b) => b.from <= u.from && u.to <= b.to) ?? null;
+        return this.allSentences().find((s) => s.from <= u.from && u.to <= s.to) ?? this.blockAround(u.from, u.to) ?? null;
       case "sentence":
-        return this.blocks.find((b) => b.from <= u.from && u.to <= b.to) ?? null;
+        return this.blockAround(u.from, u.to) ?? null;
       case "block":
         return this.sectionAround(u.from, u.to, false) ?? null;
       case "section":
