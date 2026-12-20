@@ -6,6 +6,7 @@ mod capture;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use cairn_core::Vault;
@@ -184,6 +185,26 @@ fn embedder() -> Ollama {
 
 /// (Re)builds the embeddings for the vault at `root` on a background thread. Only new or
 /// changed notes are embedded, so after the first run this takes a moment.
+/** How long the notes must be left alone, after a change on disk, before they're embedded again. */
+const REINDEX_AFTER: Duration = Duration::from_secs(3);
+/** Counts changes on disk, so a wait for quiet can tell whether another change came meanwhile. */
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+
+/**
+ * Embeds the notes again once there have been no changes for a few seconds. Autosave writes the
+ * open note every pause in typing; embedding (through Ollama) each time competed with the typing.
+ */
+fn reindex_when_quiet(handle: &AppHandle, root: PathBuf) {
+    let change = CHANGES.fetch_add(1, Ordering::SeqCst) + 1;
+    let handle = handle.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(REINDEX_AFTER);
+        if CHANGES.load(Ordering::SeqCst) == change {
+            reindex(&handle, root);
+        }
+    });
+}
+
 fn reindex(handle: &AppHandle, root: PathBuf) {
     let handle = handle.clone();
     std::thread::spawn(move || {
@@ -557,7 +578,7 @@ fn watch(handle: &AppHandle, root: &Path) -> Res<Debouncer<RecommendedWatcher, R
         if let Ok(vault) = Vault::load(&watched_root) {
             *handle.state::<App>().vault.lock().unwrap() = Some(vault);
             let _ = handle.emit("vault-changed", ());
-            reindex(&handle, watched_root.clone());
+            reindex_when_quiet(&handle, watched_root.clone());
         }
     })
     .map_err(err)?;

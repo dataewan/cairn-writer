@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import * as ipc from "../ipc";
 import type { Shelf } from "../shelf";
 import Resizer from "../Resizer";
@@ -100,7 +100,7 @@ const WHOLE: View = { k: 1, x: 0, y: 0 };
  * The Landscape: every note as a dot, placed so that notes close in meaning sit together.
  * Hover a dot for its title, click it to read it alongside; scroll to zoom, drag to move.
  */
-export default function LandscapeView({ visible, noteIds, here, shelf, onOpen, onMap, onLinkNotes, onClose, leaveRef, onSelect, onSay }: Props) {
+function LandscapeView({ visible, noteIds, here, shelf, onOpen, onMap, onLinkNotes, onClose, leaveRef, onSelect, onSay }: Props) {
   const [state, setState] = useState<State>({ kind: "loading", stage: "Laying out the notes", progress: 0 });
   const [lit, setLit] = useState<number | null>(null);
   const [kind, setKind] = useState<Kind | null>(null);
@@ -677,3 +677,9 @@ export default function LandscapeView({ visible, noteIds, here, shelf, onOpen, o
     </div>
   );
 }
+
+/**
+ * Hidden, the Landscape doesn't re-render at all (redrawing every dot on each key in the editor
+ * was felt as lag); it catches up with the latest props when it's shown again.
+ */
+export default memo(LandscapeView, (before, after) => !before.visible && !after.visible);

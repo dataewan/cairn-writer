@@ -63,6 +63,11 @@ function storedView(allowHidden: boolean): View | null {
 
 const draftName = (path: string) => /(?:^|\/)cairn-(.+)\.md$/.exec(path)?.[1] ?? null;
 
+/** `next`, unless it's the same as `before`, when `before` itself (so React skips the update). */
+function unchanged<T>(before: T, next: T): T {
+  return JSON.stringify(before) === JSON.stringify(next) ? before : next;
+}
+
 export default function App() {
   const [vault, setVault] = useState<ipc.VaultInfo | null | undefined>(undefined);
   const [notes, setNotes] = useState<ipc.NoteSummary[]>([]);
@@ -118,11 +123,12 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     const info = await ipc.vaultInfo();
-    setVault(info);
+    setVault((v) => unchanged(v, info));
     if (!info) return;
     const [ns, ds] = await Promise.all([ipc.listNotes(), ipc.listDrafts()]);
-    setNotes(ns);
-    setDrafts(ds);
+    // A save changes nothing listed most of the time; keeping the same lists saves re-rendering everything.
+    setNotes((n) => unchanged(n, ns));
+    setDrafts((d) => unchanged(d, ds));
   }, []);
 
   useEffect(() => {

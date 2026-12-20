@@ -40,6 +40,8 @@ export type EditorApi = {
 };
 
 const SAVE_AFTER_MS = 500;
+/** How long after a key or cursor move the app hears the document and section. */
+const CONTEXT_AFTER_MS = 150;
 
 const highlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], fontWeight: "700" },
@@ -108,9 +110,24 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
   const context = useRef(onContext);
   context.current = onContext;
   const reportContext = (state: EditorState) => {
-    const lines = state.doc.toString().split("\n");
+    const doc = state.doc.toString();
     const line = state.doc.lineAt(state.selection.main.head).number;
-    context.current(ownSectionText(lines, line - 1), state.doc.toString(), line);
+    const section = ownSectionText(doc.split("\n"), line - 1);
+    // Unchanged (a cursor move within the same line, say): nothing to tell the app.
+    const last = reported.current;
+    if (last && last.line === line && last.section === section && last.doc === doc) return;
+    reported.current = { section, doc, line };
+    context.current(section, doc, line);
+  };
+  /**
+   * The app hears about the document and section a moment after typing, not on every key: telling
+   * it re-renders the whole app (panels, Outline), which is felt as lag between key and letter.
+   */
+  const reported = useRef<{ section: string; doc: string; line: number } | null>(null);
+  const contextTimer = useRef<number | undefined>(undefined);
+  const reportSoon = () => {
+    window.clearTimeout(contextTimer.current);
+    contextTimer.current = window.setTimeout(() => view.current && reportContext(view.current.state), CONTEXT_AFTER_MS);
   };
   const pendingGoto = useRef(goto);
   pendingGoto.current = goto;
@@ -213,7 +230,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
               modalSlot.current.of(modalOn.current ? modalExtension.current : []),
               linkCompletion(notes),
               EditorView.updateListener.of((u) => {
-                if (u.docChanged || u.selectionSet) reportContext(u.state);
+                if (u.docChanged || u.selectionSet) reportSoon();
                 if (u.selectionSet && !u.docChanged && !u.transactions.some((t) => t.isUserEvent("select.history"))) {
                   const from = u.startState.selection.main.head;
                   const to = u.state.selection.main.head;
