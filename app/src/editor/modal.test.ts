@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { listNumbers } from "./listNumbers";
 import { enterInsert, enterNormal, handleKey, setLastSearch, modal, modalState, modeOf, repeatEdit, type ModalHost, select, shiftEdit, unitOf, unitsOf } from "./modal";
 import { moveRun } from "./actions";
 import { Units } from "./units";
@@ -40,6 +41,28 @@ describe("insert mode", () => {
     expect(apply("start").selection.main.head).toBe(9);
     expect(apply("end").selection.main.head).toBe(37);
     expect(modeOf(apply("start"))).toBe("insert");
+  });
+
+  it("o and O on a list item open another item like it, at the same indent", () => {
+    const list = "Intro.\n\n1. one\n2. two\n   - sub [x]\n   - [x] task";
+    const open = (pos: number, where: "below" | "above") => {
+      const s = EditorState.create({ doc: list, selection: { anchor: pos }, extensions: [modalState] });
+      const next = s.update(enterInsert(s, where)).state;
+      const head = next.selection.main.head;
+      return next.doc.sliceString(0, head) + "|" + next.doc.sliceString(head);
+    };
+    expect(open(list.indexOf("one"), "below")).toBe("Intro.\n\n1. one\n2. |\n2. two\n   - sub [x]\n   - [x] task");
+    expect(open(list.indexOf("one"), "above")).toBe("Intro.\n\n1. |\n1. one\n2. two\n   - sub [x]\n   - [x] task");
+    expect(open(list.indexOf("sub"), "below")).toBe("Intro.\n\n1. one\n2. two\n   - sub [x]\n   - |\n   - [x] task");
+    expect(open(list.indexOf("task"), "below")).toBe("Intro.\n\n1. one\n2. two\n   - sub [x]\n   - [x] task\n   - [ ] |");
+    // After an item's own nested items, not between them.
+    expect(open(list.indexOf("two"), "below")).toBe("Intro.\n\n1. one\n2. two\n   - sub [x]\n   - [x] task\n3. |");
+  });
+
+  it("o in a numbered list numbers the items after it on", () => {
+    const list = "1. one\n2. two";
+    const s = EditorState.create({ doc: list, selection: { anchor: 3 }, extensions: [modalState, listNumbers] });
+    expect(s.update(enterInsert(s, "below")).state.doc.toString()).toBe("1. one\n2. \n3. two");
   });
 
   it("o and O open a new paragraph after and before it", () => {

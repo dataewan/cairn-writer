@@ -4,6 +4,8 @@ import { foldable, foldAll, foldedRanges, foldEffect, unfoldAll, unfoldEffect } 
 import { EditorSelection, type StateCommand } from "@codemirror/state";
 import { EditorView, type Command, type KeyBinding } from "@codemirror/view";
 import { headingLevel, moveBlock, moveSection, sectionAt, type Move } from "./structure";
+import { indentItem, newItemStart } from "./actions";
+import { syntaxTree } from "@codemirror/language";
 
 /** Wraps the selection (or the word at the cursor) in `mark`, or unwraps it if already wrapped. */
 function toggleWrap(mark: string): StateCommand {
@@ -180,7 +182,69 @@ const toggleAll: Command = (view) => {
   return anyFolded ? unfoldAll(view) : foldAll(view);
 };
 
+/**
+ * Return on a line that looks like a list item, but that Markdown doesn't read as one (a numbered
+ * item after a bullet indented too little to nest, say, which Markdown takes as more of that
+ * bullet's text): opens the next item anyway, as you'd expect. On an empty item, ends the list.
+ * Lines Markdown does see as list items are left to its own Return.
+ */
+export function continueList(view: EditorView): boolean {
+  const { state } = view;
+  const range = state.selection.main;
+  if (state.selection.ranges.length > 1 || !range.empty) return false;
+  const line = state.doc.lineAt(range.head);
+  const m = /^(\s*)([-*+]|\d+[.)])(\s+)(\[[ xX]\]\s+)?/.exec(line.text);
+  if (!m || range.head < line.from + m[0].length) return false;
+  const markAt = line.from + m[1].length;
+  for (let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(markAt, 1); node; node = node.parent) {
+    if (node.name === "ListMark" && node.from === markAt) return false;
+    if (/Code|HTMLBlock/.test(node.name)) return false;
+  }
+  if (line.text.slice(m[0].length).trim() === "") {
+    view.dispatch({ changes: { from: line.from, to: line.to }, selection: { anchor: line.from }, userEvent: "delete", scrollIntoView: true });
+    return true;
+  }
+  const item = newItemStart(line.text, 1)!;
+  view.dispatch({ changes: { from: range.head, insert: `\n${item}` }, selection: { anchor: range.head + 1 + item.length }, userEvent: "input", scrollIntoView: true });
+  return true;
+}
+
+/**
+ * Tab and ⇧Tab on a list item: nests it under the item above, lined up with that item's text (so
+ * Markdown sees it as nested), or moves it out a level; numbered lists are numbered again, so a
+ * newly nested item starts at 1. Elsewhere, Tab indents as usual.
+ */
+export function nestItem(view: EditorView, by: 1 | -1): boolean {
+  const { state } = view;
+  if (state.selection.ranges.length > 1) return false;
+  const { from, to } = state.selection.main;
+  const line = state.doc.lineAt(from);
+  if (state.doc.lineAt(to).number !== line.number || !/^\s*([-*+]|\d+[.)])\s/.test(line.text)) return false;
+  const text = state.doc.toString();
+  const edit = indentItem(text, from, by, "block");
+  // The first item can't nest, and a top-level one can't move out: leave it be, rather than a stray indent.
+  if (!edit) return true;
+  // Change only what changed, so the undo history and the cursor stay tidy.
+  const next = edit.text;
+  let start = 0;
+  while (start < text.length && start < next.length && text[start] === next[start]) start++;
+  let endOld = text.length;
+  let endNew = next.length;
+  while (endOld > start && endNew > start && text[endOld - 1] === next[endNew - 1]) {
+    endOld--;
+    endNew--;
+  }
+  // The cursor keeps its place in the line's text, counted from the line's end (only its start changed).
+  const lineEnd = next.split("\n").slice(0, line.number).join("\n").length;
+  const anchor = Math.max(lineEnd - (line.to - from), 0);
+  view.dispatch({ changes: { from: start, to: endOld, insert: next.slice(start, endNew) }, selection: { anchor, head: anchor + (to - from) }, userEvent: "input.indent", scrollIntoView: true });
+  return true;
+}
+
 export const writingKeymap: KeyBinding[] = [
+  { key: "Enter", run: continueList },
+  { key: "Tab", run: (v) => nestItem(v, 1) },
+  { key: "Shift-Tab", run: (v) => nestItem(v, -1) },
   { key: "Mod-b", run: (v) => toggleWrap("**")(v) },
   { key: "Mod-i", run: (v) => toggleWrap("*")(v) },
   { key: "Mod-e", run: (v) => toggleWrap("`")(v) },

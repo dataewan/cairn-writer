@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WRAPS, cut, findAll, headingItems, nextMatch, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt } from "./actions";
+import { WRAPS, cut, findAll, headingItems, nextMatch, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, moveUnit, noteFrom, paste, shiftHeadings, unitAt, renumberLists, toggleListKind } from "./actions";
 import { Units, type Unit } from "./units";
 
 const doc = "# A\n\nOne. Two.\n\nThree.\n\n## A1\n\nIn A1.\n\n# B\n\nIn B.";
@@ -88,7 +88,7 @@ describe("indenting list items", () => {
   });
 
   it("> lines up with the text of a numbered item", () => {
-    expect(indentItem("1. one\n2. two", 7, 1, "block")!.text).toBe("1. one\n   2. two");
+    expect(indentItem("1. one\n2. two", 7, 1, "block")!.text).toBe("1. one\n   - two");
   });
 
   it("won't nest the first item", () => {
@@ -340,5 +340,57 @@ describe("/ search", () => {
     expect(nextMatch(m, 0, -1)!.from).toBe(32);
     expect(nextMatch(m, 16, 1, true)!.from).toBe(16);
     expect(nextMatch([], 0, 1)).toBeNull();
+  });
+});
+
+describe("numbering lists again", () => {
+  const renumber = (text: string, at = 0) => renumberLists(text.split("\n"), at).join("\n");
+
+  it("starts a nested list at 1, and closes up the list it left", () => {
+    expect(renumber("1. one\n   2. two\n3. three")).toBe("1. one\n   1. two\n2. three");
+  });
+
+  it("counts on through nested lists, and keeps where the outer list starts", () => {
+    expect(renumber("3. a\n   1. a1\n   5. a2\n9. b\n   - x\n10. c")).toBe("3. a\n   1. a1\n   2. a2\n4. b\n   - x\n5. c");
+  });
+
+  it("keeps ) as the delimiter, and leaves bullets and paragraphs alone", () => {
+    expect(renumber("1) a\n1) b\n\nText.\n\n- x", 0)).toBe("1) a\n2) b\n\nText.\n\n- x");
+  });
+
+  it("nesting and un-nesting a numbered item renumbers both lists", () => {
+    const list = "1. one\n2. two\n3. three";
+    const nested = indentItem(list, list.indexOf("2. two"), 1, "block")!.text;
+    expect(nested).toBe("1. one\n   - two\n2. three");
+    expect(indentItem(nested, nested.indexOf("- two"), -1, "block")!.text).toBe(list);
+  });
+
+  it("a numbered item nested where there's no list yet becomes a bullet; joining a list, it takes that list's kind", () => {
+    const list = "1. one\n2. two\n3. three";
+    const nested = indentItem(list, list.indexOf("2. two"), 1, "block")!.text;
+    expect(nested).toBe("1. one\n   - two\n2. three");
+    const joined = "1. one\n   1. a\n2. two";
+    expect(indentItem(joined, joined.indexOf("2. two"), 1, "block")!.text).toBe("1. one\n   1. a\n   2. two");
+    // Moving out, it takes the kind of its new level.
+    expect(indentItem(nested, nested.indexOf("- two"), -1, "block")!.text).toBe(list);
+  });
+});
+
+describe("switching a list between numbers and bullets", () => {
+  it("switches every item at its level, leaving nested lists be, and lines up their text", () => {
+    const list = "- one\n  more of one\n  - nested\n- two";
+    expect(toggleListKind(list, 0, "block")!.text).toBe("1. one\n   more of one\n   - nested\n2. two");
+    const back = toggleListKind("1. one\n   more of one\n   - nested\n2. two", 0, "block")!.text;
+    expect(back).toBe(list);
+  });
+
+  it("switches only the nested list when the cursor is in it", () => {
+    const list = "1. one\n   - a\n   - b\n2. two";
+    expect(toggleListKind(list, list.indexOf("- b"), "block")!.text).toBe("1. one\n   1. a\n   2. b\n2. two");
+  });
+
+  it("keeps checkboxes, and does nothing outside a list", () => {
+    expect(toggleListKind("- [ ] a\n- [x] b", 0, "block")!.text).toBe("1. [ ] a\n2. [x] b");
+    expect(toggleListKind("Just text.", 0, "block")).toBeNull();
   });
 });

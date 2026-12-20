@@ -12,6 +12,7 @@ import { linkCompletion, type NotesRef } from "./extensions";
 import { linkClicks, livePreview } from "./livePreview";
 import { tables } from "./tables";
 import { csvPaste } from "./csvPaste";
+import { listNumbers } from "./listNumbers";
 import { grammar } from "./grammar";
 import { noteLinkAtCursor, peeks, togglePeekAtCursor } from "./peek";
 import { ownSectionText } from "./structure";
@@ -213,6 +214,7 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
               livePreview,
               tables,
               csvPaste,
+              listNumbers,
               peeks({
                 title: (id) => notes.current.get(id)?.title,
                 body: (id) => ipc.noteBody(id),

@@ -14,7 +14,7 @@ import { Decoration, EditorView, keymap, showPanel, type Panel } from "@codemirr
 import { noteIdFromUrl } from "../links";
 import { togglePeekAtCursor } from "./peek";
 import { Units, type Unit } from "./units";
-import { WRAPS, cut, findAll, headingItems, nextMatch, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, noteFrom, paste, shiftHeadings, unitAt, type Edit, type HeadingItem, type Register } from "./actions";
+import { WRAPS, newItemStart, toggleListKind, cut, findAll, headingItems, nextMatch, surround, unwrap, indentItem, indentItems, linkIn, linkUnit, moveRun, noteFrom, paste, shiftHeadings, unitAt, type Edit, type HeadingItem, type Register } from "./actions";
 
 /** What normal mode asks of the app around the editor. */
 export type ModalHost = {
@@ -239,6 +239,24 @@ export function enterInsert(state: EditorState, at: "start" | "end" | "below" | 
   const unit = unitOf(state) ?? { level: "block", from: state.selection.main.head, to: state.selection.main.head };
   const effects = setMode.of("insert");
   const block = blockOf(unitsOf(state.doc), unit);
+  // On a list item, o and O open another item, numbered or bulleted like it, at the same indent.
+  const firstLine = state.doc.lineAt(block.from);
+  const item = at === "below" ? newItemStart(firstLine.text, 1) : at === "above" ? newItemStart(firstLine.text, 0) : null;
+  if (item !== null) {
+    if (at === "below") {
+      // After the item's own nested items: the lines below indented deeper than it.
+      const indent = /^\s*/.exec(firstLine.text)![0].length;
+      let end = state.doc.lineAt(block.to);
+      while (end.number < state.doc.lines) {
+        const next = state.doc.line(end.number + 1);
+        if (next.text.trim() === "" || /^\s*/.exec(next.text)![0].length <= indent) break;
+        end = next;
+      }
+      const to = Math.max(block.to, end.to);
+      return { changes: { from: to, insert: `\n${item}` }, selection: { anchor: to + 1 + item.length }, effects, userEvent: "input" };
+    }
+    return { changes: { from: firstLine.from, insert: `${item}\n` }, selection: { anchor: firstLine.from + item.length }, effects, userEvent: "input" };
+  }
   switch (at) {
     case "start":
       return { selection: { anchor: unit.from }, effects };
@@ -359,6 +377,13 @@ const move = (dir: 1 | -1) => repeated((text, run) => moveRun(text, run, dir), "
 
 /** > and <. */
 const shift = (by: 1 | -1) => repeated((text, run) => shiftEdit(text, run, by), "input.indent");
+
+/** ~: switches the list at the selection between numbers and bullets. */
+const toggleList: Command = (view) => {
+  const unit = unitOf(view.state);
+  const at = unit?.from ?? view.state.selection.main.head;
+  return apply(view, toggleListKind(view.state.doc.toString(), at, unit?.level ?? "block"), "input");
+};
 
 /** How many headings start between two offsets (each gains or loses a # when levels shift). */
 function countHeadings(text: string, from: number, to: number): number {
@@ -574,6 +599,7 @@ const commands: Record<string, Command> = {
   O: insert("above"),
   J: move(1),
   K: move(-1),
+  "~": toggleList,
   ">": shift(1),
   "<": shift(-1),
   d: del,

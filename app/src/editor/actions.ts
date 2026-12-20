@@ -127,6 +127,59 @@ export function paste(text: string, unit: Unit, reg: Register, where: 1 | -1, un
 }
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+/;
+const ORDERED = /^(\s*)(\d+)([.)])(\s+)/;
+
+/**
+ * The start of a new list item after (`by` 1) or before (`by` 0) the one starting with `line`, at
+ * the same indent: the next number (or the same, before: the numbers after it follow on), or the
+ * same bullet, and an empty checkbox if it has one. Null if `line` isn't a list item.
+ */
+export function newItemStart(line: string, by: 0 | 1): string | null {
+  const m = /^(\s*)([-*+]|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?/.exec(line);
+  if (!m) return null;
+  const marker = m[3] ? `${Number(m[3]) + by}${m[4]}` : m[2];
+  return `${m[1]}${marker}${m[5]}${m[6] ? "[ ] " : ""}`;
+}
+
+/**
+ * Numbers the numbered lists in the list holding line `at` again, after an item moves in or out:
+ * each list counts up from its first item, and a list nested inside another starts at 1. The
+ * outermost list keeps its first number (it may start at 3 on purpose), or starts at `first` if
+ * given. Lines, not text, in and out.
+ */
+export function renumberLists(lines: string[], at: number, first?: number): string[] {
+  // The whole list: back and on to a blank line followed by something that isn't part of it.
+  const inList = (i: number) => lines[i] !== undefined && lines[i].trim() !== "";
+  let start = at;
+  while (start > 0 && inList(start - 1)) start--;
+  let end = at;
+  while (inList(end + 1)) end++;
+  const out = [...lines];
+  // Open lists, innermost last: their indent, and the next number (null for a bulleted list).
+  const open: { indent: number; next: number | null }[] = [];
+  for (let i = start; i <= end; i++) {
+    const item = LIST_ITEM.exec(lines[i]);
+    if (!item) continue;
+    const indent = item[1].length;
+    while (open.length && open[open.length - 1].indent > indent) open.pop();
+    const ordered = ORDERED.exec(lines[i]);
+    const top = open[open.length - 1];
+    if (top && top.indent === indent && (top.next === null) === !ordered) {
+      if (ordered && top.next !== null) out[i] = `${ordered[1]}${top.next++}${ordered[3]}${ordered[4]}${lines[i].slice(ordered[0].length)}`;
+      continue;
+    }
+    // A new list at this indent (or a bulleted one replacing a numbered one, or the other way).
+    if (top && top.indent === indent) open.pop();
+    if (!ordered) {
+      open.push({ indent, next: null });
+      continue;
+    }
+    const startAt = open.length === 0 ? (first ?? Number(ordered[2])) : 1;
+    out[i] = `${ordered[1]}${startAt}${ordered[3]}${ordered[4]}${lines[i].slice(ordered[0].length)}`;
+    open.push({ indent, next: startAt + 1 });
+  }
+  return out;
+}
 
 /** A heading in the Space h list: its text, level and where it starts. */
 export type HeadingItem = { title: string; depth: number; from: number };
@@ -230,11 +283,77 @@ export function indentItem(text: string, pos: number, by: 1 | -1, level: Level):
     if (shift > 0) changed[i] = lines[i] ? " ".repeat(shift) + lines[i] : lines[i];
     else changed[i] = lines[i].replace(new RegExp(`^ {0,${-shift}}`), "");
   }
+  // The item takes the kind of list it joins: like the items already at its new level, or, nested
+  // where there are none yet, a bullet (a numbered item usually nests as a point under it).
+  const newIndent = indent + shift;
+  let like: RegExpExecArray | null = null;
+  for (let i = block.start - 1; i >= 0 && lines[i].trim() !== ""; i--) {
+    const m = LIST_ITEM.exec(lines[i]);
+    if (!m) continue;
+    if (m[1].length === newIndent) like = m;
+    if (m[1].length <= newIndent) break;
+  }
+  const marker = like ? (/\d/.test(like[2]) ? `1${like[2].slice(-1)}` : like[2]) : by > 0 && /\d/.test(item[2]) ? "-" : null;
+  if (marker) changed[block.start] = setMarker(changed[block.start], marker);
+  // Numbered lists count again: a nested item starts its list at 1, and the ones it left close up.
+  const numbered = renumberLists(changed, block.start);
+  for (let i = 0; i < changed.length; i++) changed[i] = numbered[i];
   const next = changed.join("\n");
   // Where `pos` went: each line before it in the item moved by its own change.
   let moved = pos;
   for (let i = block.start; i <= at; i++) moved += changed[i].length - lines[i].length;
   return { text: next, select: unitAt(next, level, level === "block" ? lineStart(changed, block.start) : Math.max(lineStart(changed, at), moved)) };
+}
+
+/** A list item's line with its marker ("-", "*", "1." or "1)") changed to `marker`. */
+function setMarker(line: string, marker: string): string {
+  return line.replace(/^(\s*)([-*+]|\d+[.)])\s+/, (_, space: string) => `${space}${marker} `);
+}
+
+/**
+ * ~ in a list: switches the list holding `pos` between numbered and bulleted, every item at its
+ * level (nested lists keep their own kind). Items' own lines move to stay lined up with the new
+ * marker's text. Null outside a list.
+ */
+export function toggleListKind(text: string, pos: number, level: Level): Edit | null {
+  const lines = text.split("\n");
+  const at = lineAt(text, pos);
+  const block = blockAt(lines, at);
+  if (!block) return null;
+  const item = LIST_ITEM.exec(lines[block.start]);
+  if (!item) return null;
+  const indent = item[1].length;
+  const numbered = /\d/.test(item[2]);
+  // The items at this level, in this list: out to a blank line, or a parent (shallower) item.
+  const siblings: number[] = [];
+  const isSibling = (i: number) => LIST_ITEM.exec(lines[i])?.[1].length === indent;
+  const isParent = (i: number) => (LIST_ITEM.exec(lines[i])?.[1].length ?? Infinity) < indent;
+  let first = block.start;
+  while (first > 0 && lines[first - 1].trim() !== "" && !isParent(first - 1)) first--;
+  let last = block.start;
+  while (last + 1 < lines.length && lines[last + 1].trim() !== "" && !isParent(last + 1)) last++;
+  for (let i = first; i <= last; i++) if (isSibling(i)) siblings.push(i);
+
+  const changed = [...lines];
+  for (let s = 0; s < siblings.length; s++) {
+    const i = siblings[s];
+    const m = LIST_ITEM.exec(lines[i])!;
+    changed[i] = setMarker(lines[i], numbered ? "-" : "1.");
+    // The item's own lines (text and nested items) follow its text, which moved by this much.
+    const moved = LIST_ITEM.exec(changed[i])![0].length - m[0].length;
+    const end = s + 1 < siblings.length ? siblings[s + 1] : last + 1;
+    for (let j = i + 1; j < end; j++) {
+      const own = lines[j].search(/\S/);
+      if (own < m[0].length) continue;
+      changed[j] = moved > 0 ? " ".repeat(moved) + lines[j] : lines[j].slice(-moved);
+    }
+  }
+  const renumbered = renumberLists(changed, siblings[0]);
+  const next = renumbered.join("\n");
+  // The cursor stays in its line's text, counted from the line's end.
+  const lineEnd = renumbered.slice(0, at + 1).join("\n").length;
+  const oldEnd = lines.slice(0, at + 1).join("\n").length;
+  return { text: next, select: unitAt(next, level, Math.max(lineEnd - (oldEnd - pos), lineStart(renumbered, at))) };
 }
 
 /** Where a unit's words start: after a list marker or a heading's #s. */
