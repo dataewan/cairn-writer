@@ -12,10 +12,12 @@ export const VIEWS: { id: View; icon: string; label: string; key: string }[] = [
 export const MAP_KEY = "4";
 /** ⌃⌥ and this shows the Landscape of the whole vault, and back. */
 export const LANDSCAPE_KEY = "5";
+/** ⌃⌥ and this shows the Reader, and back. */
+export const READER_KEY = "8";
 
-type Props = { active: View | null; busy?: View[]; map: boolean; onChoose: (view: View) => void; onMap: () => void; landscape: boolean; onLandscape: () => void; onQuickOpen: () => void };
+type Props = { active: View | null; busy?: View[]; map: boolean; onChoose: (view: View) => void; onMap: () => void; landscape: boolean; onLandscape: () => void; reader: boolean; onReader: () => void; onQuickOpen: () => void };
 
-export default function ActivityBar({ active, busy = [], map, onChoose, onMap, landscape, onLandscape, onQuickOpen }: Props) {
+export default function ActivityBar({ active, busy = [], map, onChoose, onMap, landscape, onLandscape, reader, onReader, onQuickOpen }: Props) {
   const button = (v: (typeof VIEWS)[number]) => (
     <button key={v.id} className={active === v.id ? "on" : ""} title={`${v.label} (⌃⌥${v.key})`} onClick={() => onChoose(v.id)}>
       {v.icon}
@@ -33,6 +35,9 @@ export default function ActivityBar({ active, busy = [], map, onChoose, onMap, l
         ⁘
       </button>
       {VIEWS.filter((v) => v.key > LANDSCAPE_KEY).map(button)}
+      <button className={reader ? "on map-button" : "map-button"} title={`Reader: your feeds (⌃⌥${READER_KEY})`} onClick={onReader}>
+        ≋
+      </button>
       <div className="spacer" />
       <button title="Find a note or draft (⌘P)" onClick={onQuickOpen}>
         ⌘P

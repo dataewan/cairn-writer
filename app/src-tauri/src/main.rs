@@ -3,6 +3,7 @@
 
 mod ask;
 mod capture;
+mod reader;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -146,6 +147,12 @@ fn create_note(app: State<App>, title: String, body: Option<String>) -> Res<Note
     let note = vault.note_by_name(&id).map(summary).ok_or("the new note didn't load")?;
     *app.vault.lock().unwrap() = Some(vault);
     Ok(note)
+}
+
+/// The note that already has `url` in it, if any: a link isn't made into a second note.
+#[tauri::command]
+fn note_with_url(app: State<App>, url: String) -> Res<Option<NoteSummary>> {
+    with_vault(&app, |v| Ok(capture::existing_note(v, &url).and_then(|id| v.note_by_name(&id).map(summary))))
 }
 
 /// A Markdown file in the top level of the vault: the only files the editor may touch.
@@ -612,6 +619,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(reader::Reader::new(data_dir()))
         .manage(App { vault: Mutex::new(vault), index: Mutex::new(Index::Building), topics: Mutex::new(Index::Building), watcher: Mutex::new(None) })
         .setup(|app| {
             let handle = app.handle().clone();
@@ -625,7 +633,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, landscape, topic_words, search, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file])
+        .invoke_handler(tauri::generate_handler![vault_info, set_vault, list_notes, list_drafts, create_draft, create_note, suggest, neighbourhood, landscape, topic_words, search, ask_size, ask_claude, edit_ask_instructions, capture_draft, save_capture, edit_capture_instructions, open_vault_file, load_store, save_store, note_body, read_file, write_file, reader::reader_library, reader::reader_save_tree, reader::reader_add_feed, reader::reader_refresh, reader::reader_articles, reader::reader_read_opml, reader::reader_write_opml, reader::reader_set_read, reader::reader_article, reader::reader_marked, reader::reader_set_interesting, reader::reader_set_highlights, note_with_url])
         .run(tauri::generate_context!())
         .expect("error while running Cairn Writer");
 }

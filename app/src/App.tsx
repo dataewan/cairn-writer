@@ -21,9 +21,10 @@ import { follow } from "./links";
 import { linkedIds, sectionQuery, useRelated } from "./related";
 import MapView from "./map/MapView";
 import LandscapeView from "./landscape/LandscapeView";
+import ReaderView from "./reader/ReaderView";
 import { appendLink } from "./map/append";
 import type { Centre } from "./map/trail";
-import ActivityBar, { LANDSCAPE_KEY, MAP_KEY, VIEWS, type View } from "./views/ActivityBar";
+import ActivityBar, { LANDSCAPE_KEY, MAP_KEY, READER_KEY, VIEWS, type View } from "./views/ActivityBar";
 import DraftsView, { type Recent } from "./views/DraftsView";
 import OutlineView from "./views/OutlineView";
 
@@ -112,8 +113,19 @@ export default function App() {
   useEffect(() => {
     if (landscape) setLandscapeLoaded(true);
   }, [landscape]);
-  /** The Map or the Landscape has the editor area: the panel and editor hide meanwhile. */
-  const away = !!map || landscape;
+  const [reader, setReader] = useState(false);
+  /** The Reader, once opened, stays loaded (hidden), so you come back to where you were. */
+  const [readerLoaded, setReaderLoaded] = useState(false);
+  useEffect(() => {
+    if (reader) setReaderLoaded(true);
+  }, [reader]);
+  /** The Map, the Landscape or the Reader has the editor area: the panel and editor hide meanwhile. */
+  const away = !!map || landscape || reader;
+  // The Reader's feeds are fetched every 30 minutes while the app runs (and on opening it).
+  useEffect(() => {
+    const timer = window.setInterval(() => ipc.readerRefresh().catch(() => {}), 30 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   // The editor reads notes through a ref so new notes show up without rebuilding it.
@@ -158,6 +170,7 @@ export default function App() {
     if (!stay) {
       setMap(null);
       setLandscape(false);
+      setReader(false);
     }
     if (opened?.path === target.path) return;
     const from = here();
@@ -197,6 +210,7 @@ export default function App() {
   const showView = (v: View) => {
     setMap(null);
     setLandscape(false);
+    setReader(false);
     setView(v);
     store(LAST_VIEW, v);
   };
@@ -226,6 +240,7 @@ export default function App() {
     if (map) return setMap(null);
     if (!opened) return say("Open a note or draft to see its map");
     setLandscape(false);
+    setReader(false);
     const draft = draftName(opened.path);
     if (opened.note && !draft) setMap({ kind: "note", id: opened.note });
     else setMap({ kind: "draft", title: draft ?? opened.path, text: sectionQuery(context.section, context.doc), links: linkedIds(context.doc) });
@@ -237,11 +252,18 @@ export default function App() {
   const toggleLandscape = () => {
     if (landscape) return leaveLandscape.current();
     setMap(null);
+    setReader(false);
     setLandscape(true);
   };
+  /** Shows the Reader, or goes back to the editor. */
+  const toggleReader = () => {
+    setMap(null);
+    setLandscape(false);
+    setReader((r) => !r);
+  };
 
-  const keys = useRef({ navigate, togglePanel, showView, shelveHere, toggleMap, toggleLandscape });
-  keys.current = { navigate, togglePanel, showView, shelveHere, toggleMap, toggleLandscape };
+  const keys = useRef({ navigate, togglePanel, showView, shelveHere, toggleMap, toggleLandscape, toggleReader });
+  keys.current = { navigate, togglePanel, showView, shelveHere, toggleMap, toggleLandscape, toggleReader };
 
   // App-wide shortcuts. The editor lets these through (it handles ⌘[ and ⌘] itself).
   useEffect(() => {
@@ -258,6 +280,11 @@ export default function App() {
       }
       if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.code === `Digit${MAP_KEY}`) {
         k.toggleMap();
+        e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.code === `Digit${READER_KEY}`) {
+        k.toggleReader();
         e.preventDefault();
         return;
       }
@@ -346,6 +373,27 @@ export default function App() {
     say(`Made “${title}”`);
   };
 
+  /** n in the Reader: a note for an article (its title, a link to it, its highlights as quotes, and TODO), unless one has the link already. */
+  const noteForArticle = async ({ title, link, quotes }: { title: string; link: string; quotes: string }) => {
+    try {
+      const have = await ipc.noteWithUrl(link);
+      // The note is opened behind the Reader, so it's there when you leave; you stay reading.
+      if (have) {
+        show({ path: have.path, note: have.id }, true);
+        return say(`Already a note: “${have.title}” (open behind the Reader)`);
+      }
+      // Brackets in the title, or spaces and brackets in the address, mustn't break the link.
+      const text = title.replace(/[[\]]/g, "\\$&");
+      const href = /[\s()]/.test(link) ? `<${link}>` : link;
+      const note = await ipc.createNote(title, `# ${title}\n\n[${text}](${href})\n\n${quotes ? `${quotes}\n\n` : ""}TODO\n`);
+      setNotes(await ipc.listNotes());
+      show({ path: note.path, note: note.id }, true);
+      say(`Made “${title}” (open behind the Reader)`);
+    } catch (e) {
+      say(`Couldn't make the note: ${e}`);
+    }
+  };
+
   const createNote = async (title: string) => {
     const note = await ipc.createNote(title);
     setNotes(await ipc.listNotes());
@@ -412,6 +460,8 @@ export default function App() {
         onMap={toggleMap}
         landscape={landscape}
         onLandscape={toggleLandscape}
+        reader={reader}
+        onReader={toggleReader}
         onQuickOpen={() => setQuickOpen(true)}
       />
       {/* The Map is a mode of its own: the panel hides while it shows, and comes back after. */}
@@ -493,6 +543,11 @@ export default function App() {
         </main>
       )}
       {/* Hidden rather than closed while the Map shows, so the editor comes back as it was. */}
+      {readerLoaded && (
+        <main className="writing" style={reader ? undefined : { display: "none" }}>
+          <ReaderView visible={reader} onClose={() => setReader(false)} onSay={say} onNewNote={noteForArticle} onCapture={captures.capture} />
+        </main>
+      )}
       {landscapeLoaded && (
         <main className="writing" style={landscape ? undefined : { display: "none" }}>
           <LandscapeView

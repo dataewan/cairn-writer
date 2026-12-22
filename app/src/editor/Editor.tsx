@@ -44,7 +44,7 @@ const SAVE_AFTER_MS = 500;
 /** How long after a key or cursor move the app hears the document and section. */
 const CONTEXT_AFTER_MS = 150;
 
-const highlight = HighlightStyle.define([
+export const highlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], fontWeight: "700" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strong, fontWeight: "700" },

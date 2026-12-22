@@ -7,7 +7,7 @@ type List = [string, string][];
 const EVERYWHERE: List = [
   ["⌘P", "find a note or draft by title or text"],
   ["⌘[  ⌘]", "back and forward to where you were"],
-  ["⌃⌥1 … ⌃⌥7", "Drafts, Outline, Shelf, Map, Landscape, Ask Claude, Capture"],
+  ["⌃⌥1 … ⌃⌥8", "Drafts, Outline, Shelf, Map, Landscape, Ask Claude, Capture, Reader"],
 ];
 
 const WRITING: List = [
@@ -79,7 +79,30 @@ const LANDSCAPE: List = [
   ["Esc", "back to the editor"],
 ];
 
-export type Where = "writing" | "insert" | "normal" | "map" | "landscape";
+const READER: List = [
+  ["h l  or  ← →", "between the columns: feeds, articles, the article (Tab too)"],
+  ["j k  or  ↓ ↑", "the next or previous feed or article; in an article, paragraph"],
+  ["⇧J  ⇧K", "in an article, the next or previous section (/ searches, gd follows a link)"],
+  ["Enter  or  l", "fold or unfold a folder; read the article (o opens it in the browser)"],
+  ["/", "on the feeds or the list, search every feed's article titles (Enter to the results, Esc to stop); in an article, search its text"],
+  ["x", "mark the article read, moving it to Older (again: back to unread); on the feeds, all of the chosen feed or folder"],
+  ["i", "highlight the article (★); in an article, the paragraph or section you're on"],
+  ["Space c", "send the article to Capture, for Claude to draft a note from its page"],
+  ["n", "a new note for the article: its title, a link to it, its highlights as quotes, and TODO"],
+  ["u", "take back the last read mark, highlight or change to the feeds (not a new note)"],
+  ["a  ⇧A", "follow a feed (or a site's feed); a new folder, in the chosen one"],
+  ["c  or double-click", "rename the chosen feed or folder"],
+  ["d", "stop following the chosen feed or folder"],
+  ["drag a feed onto a folder", "move it there (onto All feeds for the top)"],
+  ["⇧J  ⇧K", "in the feeds, move the feed or folder down or up"],
+  ["⇧L  ⇧H", "into the folder above it, or out of its folder"],
+  ["g  G", "the first or last feed"],
+  ["z", "fold every folder, or unfold them all"],
+  ["⌘R", "fetch the chosen feeds again (they're fetched on opening, and every 30 minutes)"],
+  ["⌃⌥8", "back to the editor (or another view's key)"],
+];
+
+export type Where = "writing" | "insert" | "normal" | "map" | "landscape" | "reader";
 
 const LISTS: Record<Where, { title: string; list: List }> = {
   writing: { title: "Writing", list: WRITING },
@@ -87,6 +110,7 @@ const LISTS: Record<Where, { title: string; list: List }> = {
   normal: { title: "Normal mode · i to type", list: NORMAL },
   map: { title: "Map", list: MAP },
   landscape: { title: "Landscape", list: LANDSCAPE },
+  reader: { title: "Reader", list: READER },
 };
 
 /** The shortcuts for where you are; click to close. */

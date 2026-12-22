@@ -421,3 +421,54 @@ Everything is local; nothing is sent to a model.
 - Is UMAP in the frontend fast enough for 800 notes (a few seconds, once, then cached)? If not, PCA first to 50 dimensions, or move it to Rust.
 - Should private notes appear? They're only shown locally, so yes, with the lock, unless that's unwelcome.
 - Later: a time slider, to watch topics appear as the vault grew.
+
+## 12. Experiment: the Reader (RSS)
+
+A feed reader inside Cairn, so reading turns into notes: feeds in a tree of folders, articles read with the same keys as the editor, the parts worth keeping highlighted, and a note made from them. On the branch `plan-reader`.
+
+### Where it lives
+- A full-screen Reader view like the Map and Landscape, at ⌃⌥8; ⌃⌥8 again (or Done) goes back to the editor. Esc doesn't leave it.
+- Three columns: the feed tree, the article list, the article. h and l move sideways between them (Tab and ⇧Tab too); j and k step through whatever is in the column with focus. Enter folds and unfolds a folder.
+- Feeds, articles and their state stay in the app's own data folder, never in the vault.
+- Leaving the Reader hides it rather than closing it, so you come back to where you were.
+- The Rust side fetches feeds (`feed-rs` for RSS, Atom and JSON Feed), since the webview can't.
+
+### Step 1: Feeds and folders
+*Built.* Feeds are read by `feed-rs` in the core crate (`feeds.rs`), with OPML through `quick-xml`; the Reader keeps `reader.json` in the app's data folder, with up to 300 articles in all, across every feed (the newest, plus any highlighted). Keys: a to add, ⇧A for a folder, c to rename, d to remove, drag or ⇧J ⇧K ⇧H ⇧L to move (as in an outline), g G for the ends, z to fold or unfold all, ⌘R to refresh. 
+
+- Add a feed by URL, or by a site's address: its feed link on the page, or else the usual addresses (feed, rss/, feed.xml, rss.xml, atom.xml, index.xml), beside the page and at the top of the site.
+- Folders in a tree: create, rename, delete, and move feeds between them.
+- Import and export OPML, keeping the folders.
+- Refresh on opening the Reader, every 30 minutes while the app runs, and with ⌘R.
+- The tree shows unread counts. Choosing a folder or feed filters the article list.
+- / on the feeds or the list searches every feed's article titles (all the words, in any order); in an article, / searches its text.
+
+### Step 2: Reading
+*Built.* An article with under 1,500 characters of text in its feed is read from its page instead (`dom_smoothie`, a port of Firefox's Reader mode), and HTML becomes Markdown with `htmd`. Read articles are kept as Markdown in `reader-text/`, so they open at once and stay the same. The article is a read-only editor with modal normal mode; the Reader takes h, l, ⇧J, ⇧K, x, i, n and u (so n doesn't repeat a / search there); modal editing's editing keys (d, c, p, i, o and so on) do nothing there, except to finish a command already started, such as the d of gd. In the list or the article, o opens the article in the browser.
+
+- The list shows unread articles, newest first, with an Older section beneath for read ones.
+- j and k step through the list, and each article shows beside it as you go; Enter or l moves into the article, h back to the list.
+- The full text is fetched and the main content extracted, Reader-mode style, when the feed has only a summary.
+- The article becomes Markdown in a read-only editor with modal normal mode on: j and k step by paragraph, ⇧J and ⇧K by section, with `/` search and gd on links. h and l move between the columns there too.
+- x marks it read, moving it to Older; x on an article in Older marks it unread, moving it back. x on the feeds marks everything in the chosen feed or folder read. Opening an article doesn't mark it read.
+- u takes back the last change: a read mark, a highlight, or a change to the feeds and folders. Not a new note: notes in the vault are only added to.
+- An article's saved text is deleted when the article is pruned, or its feed removed.
+
+### Step 3: Highlights
+*Built.* Marked parts are kept as their text (a section with its subsections), found again in the article when it opens, and shown with a bar and a tint. Articles marked, or with parts marked, are kept however old. In the article, i with nothing selected marks the whole article; the ★ button in its header does too.
+
+- i highlights the article, or takes the highlight off; in the article, it does the same for the selected section or paragraph.
+- Highlighted sections are marked in the text, and kept if the article is fetched again.
+- A Highlights filter (★ Highlights) at the top of the tree, across every feed.
+
+### Step 4: A zettel from it
+*Built.* Not through Capture: n makes the note at once, as `# Title`, a link to the article, its highlights as quotes (in the order they come in the article), and TODO, and you stay in the Reader. If a note already has the article's link, it says so instead. n works from the list too.
+
+- n makes a new note for the article: its title, a link to it, its highlights as quotes, and TODO, to write up later.
+- The note opens behind the Reader, as the active note, and the article is marked read.
+- Space c instead sends the article's address to Capture, where Claude drafts a note from the page to review; that marks it read too.
+
+### Decided
+- ⌃⌥8 opens the Reader.
+- Old articles are pruned by number, not age: the newest 300 across every feed, read or not, plus any highlighted.
+- Refreshing is ⌘R, not `r`: it isn't needed often. x marks read, i highlights, n makes a note; the one Space key, Space c, sends the article's address to Capture for Claude to draft a note from its page. Both n and Space c mark the article read, moving it to Older (u takes that back).

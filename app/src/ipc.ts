@@ -44,6 +44,8 @@ export const loadStore = (name: Store) => invoke<string>("load_store", { name })
 export const saveStore = (name: Store, json: string) => invoke<void>("save_store", { name, json });
 export type CaptureDraft = { title: string; body: string; existing: string | null };
 export const captureDraft = (source: string) => invoke<CaptureDraft>("capture_draft", { source });
+/** The note that already has this URL in it, if any. */
+export const noteWithUrl = (url: string) => invoke<NoteSummary | null>("note_with_url", { url });
 export const saveCapture = (source: string, title: string, body: string, links: string[], existing: string | null) =>
   invoke<NoteSummary>("save_capture", { source, title, body, links, existing });
 export const openVaultFile = (name: string) => invoke<void>("open_vault_file", { name });
@@ -67,3 +69,31 @@ export const landscape = () => invoke<Landscape>("landscape");
 export const topicWords = (groups: string[][], n: number) => invoke<string[][]>("topic_words", { groups, n });
 
 export const onVaultChanged = (f: () => void): Promise<UnlistenFn> => listen("vault-changed", f);
+
+// The Reader: feeds in a tree of folders, and their articles. Kept in the app's data folder.
+
+export type FeedNode = { kind: "folder"; name: string; children: FeedNode[] } | { kind: "feed"; title: string; url: string; site: string | null };
+export type Fetched = { at: string; error: string | null };
+export type Library = { tree: FeedNode[]; counts: Record<string, number>; fetched: Record<string, Fetched>; marked: number };
+export type ArticleSummary = { id: string; feed: string; title: string; link: string | null; published: string | null; read: boolean; interesting: boolean; /** How many of its parts are marked interesting. */ marked: number };
+
+export const readerLibrary = () => invoke<Library>("reader_library");
+export const readerSaveTree = (tree: FeedNode[]) => invoke<void>("reader_save_tree", { tree });
+/** Fetches a feed, or finds a site's feed; the caller puts it in the tree. */
+export const readerAddFeed = (url: string) => invoke<FeedNode>("reader_add_feed", { url });
+/** Fetches every feed (or these) in the background; onReaderChanged says as each comes in. */
+export const readerRefresh = (urls?: string[]) => invoke<void>("reader_refresh", { urls: urls ?? null });
+export const readerArticles = (urls: string[]) => invoke<ArticleSummary[]>("reader_articles", { urls });
+/** Marks articles read (they move to Older), or unread. */
+export const readerSetRead = (articles: { feed: string; id: string }[], read: boolean) =>
+  invoke<void>("reader_set_read", { articles: articles.map((a) => [a.feed, a.id]), read });
+/** An article as Markdown: the feed's text, or its page's main text when the feed has only a summary. */
+export const readerArticle = (feed: string, id: string) => invoke<{ text: string; highlights: string[] }>("reader_article", { feed, id });
+/** Every article marked interesting, or with parts marked, across all feeds. */
+export const readerMarked = () => invoke<ArticleSummary[]>("reader_marked");
+export const readerSetInteresting = (feed: string, id: string, on: boolean) => invoke<void>("reader_set_interesting", { feed, id, on });
+/** The parts of an article marked interesting: each a paragraph or section's text. */
+export const readerSetHighlights = (feed: string, id: string, parts: string[]) => invoke<void>("reader_set_highlights", { feed, id, parts });
+export const readerReadOpml = (path: string) => invoke<FeedNode[]>("reader_read_opml", { path });
+export const readerWriteOpml = (path: string) => invoke<void>("reader_write_opml", { path });
+export const onReaderChanged = (f: (url: string) => void): Promise<UnlistenFn> => listen<string>("reader-changed", (e) => f(e.payload));
