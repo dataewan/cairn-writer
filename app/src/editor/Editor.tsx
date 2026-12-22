@@ -73,6 +73,8 @@ type Props = {
   modalEditing: boolean;
   /** The current mode, or null when modal editing is off. */
   onMode: (mode: Mode | null) => void;
+  /** The mode to show beside "Saved", while modal editing is on. */
+  mode?: Mode | null;
   /** What modal editing's Space commands ask of the app: new notes, picking a note, the Map. */
   modalHost: Pick<ModalHost, "newNote" | "pickNote" | "pickHeading" | "openMap">;
   /** Put a note on the shelf. */
@@ -84,7 +86,7 @@ type Props = {
   api: React.RefObject<EditorApi | null>;
 };
 
-export default function Editor({ path, notes, diskVersion, goto, grammarCheck, modalEditing, onMode, modalHost, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
+export default function Editor({ path, notes, diskVersion, goto, grammarCheck, modalEditing, onMode, mode, modalHost, onFollow, onShelve, onContext, onJump, onBack, onForward, api }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // What the file held when we last read or saved it; saving checks the disk still matches.
@@ -369,7 +371,14 @@ export default function Editor({ path, notes, diskVersion, goto, grammarCheck, m
       )}
       {error && <div className="error banner">{error}</div>}
       <div className="cm-host" ref={host} />
-      <div className="status">{status === "unsaved" ? "Saving…" : status === "saved" ? "Saved" : "Not saved"}</div>
+      <div className="status">
+        {modalEditing && mode && (
+          <span className={`mode ${mode}`} title="Modal editing: normal mode selects and acts, i types, Esc comes back">
+            {mode === "normal" ? "NORMAL" : mode === "select" ? "SELECT" : "INSERT"}
+          </span>
+        )}
+        <span>{status === "unsaved" ? "Saving…" : status === "saved" ? "Saved" : "Not saved"}</span>
+      </div>
     </div>
   );
 }

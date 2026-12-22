@@ -430,6 +430,17 @@ function ReaderView({ visible, onClose, onSay, onNewNote, onCapture }: Props) {
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "r") return refresh(), true;
     if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) return setFocus((f) => columns[(columns.indexOf(f) + (e.shiftKey ? columns.length - 1 : 1)) % columns.length]), true;
     if (!plain) return false;
+    // Esc steps out: from the article to the list, and from the list or the feeds back to the
+    // editor, as Esc leaves the Map and the Landscape.
+    if (e.key === "Escape") {
+      if (focus === "article") {
+        if (articleHandle.current?.midCommand()) return false;
+        return setFocus("list"), true;
+      }
+      // Showing search results: Esc stops searching first.
+      if (search !== null) return setSearch(null), true;
+      return onClose(), true;
+    }
     if (e.key === "h" || e.key === "ArrowLeft") return sideways(-1), true;
     if (focus === "article") {
       // In the article, modal editing's keys read it (j k, / n N, gd); these are the Reader's.
@@ -470,9 +481,10 @@ function ReaderView({ visible, onClose, onSay, onNewNote, onCapture }: Props) {
       // Enter folds and unfolds a folder; on a feed (or All feeds), it goes to the articles.
       if (row?.node.kind === "folder") toggleFolder(row.key);
       else setFocus("list");
-    } else if (e.key === "J" || e.key === "K" || e.key === "H" || e.key === "L") {
-      // Moves the chosen feed or folder, as in an outline; its folder unfolds so it stays in view.
-      const how: Shift = ({ J: "down", K: "up", H: "out", L: "in" } as const)[e.key];
+    } else if (e.key === "J" || e.key === "K" || e.key === "<" || e.key === ">") {
+      // Moves the chosen feed or folder, as in an outline (> < as they nest list items in the
+      // editor); its folder unfolds so it stays in view.
+      const how: Shift = ({ J: "down", K: "up", "<": "out", ">": "in" } as const)[e.key];
       const moved = chosen && shift(tree, chosen, how);
       if (!moved) return true;
       changeTree(moved.tree);
@@ -569,25 +581,30 @@ function ReaderView({ visible, onClose, onSay, onNewNote, onCapture }: Props) {
           )}
         </span>
         <div className="actions">
-          <button className="toggle" title="Follow a feed, or a site's feed (a)" onMouseDown={(e) => e.preventDefault()} onClick={() => startAdding("feed")}>
-            Add
-          </button>
-          <button className="toggle" title="A new folder (⇧A)" onMouseDown={(e) => e.preventDefault()} onClick={() => startAdding("folder")}>
-            Folder
-          </button>
+          <div className="seg" role="group" aria-label="Add">
+            <button className="toggle" title="Follow a feed, or a site's feed (a)" onMouseDown={(e) => e.preventDefault()} onClick={() => startAdding("feed")}>
+              Add feed
+            </button>
+            <button className="toggle" title="A new folder (⇧A)" onMouseDown={(e) => e.preventDefault()} onClick={() => startAdding("folder")}>
+              Folder
+            </button>
+          </div>
           <button className="toggle" title="Fetch the chosen feeds again (⌘R)" onClick={refresh}>
             Refresh
           </button>
-          <button className="toggle" title="Add the feeds from an OPML file" onClick={importOpml}>
-            Import
-          </button>
-          <button className="toggle" title="Save every feed, in its folders, as an OPML file" onClick={exportOpml}>
-            Export
-          </button>
+          <div className="seg" role="group" aria-label="OPML">
+            <button className="toggle" title="Add the feeds from an OPML file" onClick={importOpml}>
+              Import
+            </button>
+            <button className="toggle" title="Save every feed, in its folders, as an OPML file" onClick={exportOpml}>
+              Export
+            </button>
+          </div>
+          <span className="sep" />
           <button className={help ? "toggle on" : "toggle"} title="Keyboard shortcuts" onClick={() => setHelp((h) => !h)}>
             Shortcuts
           </button>
-          <button className="toggle" title="Back to the editor (⌃⌥8)" onClick={onClose}>
+          <button className="toggle" title="Back to the editor (Esc)" onClick={onClose}>
             Done
           </button>
         </div>
@@ -729,7 +746,7 @@ function ReaderView({ visible, onClose, onSay, onNewNote, onCapture }: Props) {
               </div>
               {reading.text === null && <p className="muted small empty">Reading…</p>}
               {reading.error && <p className="error small empty">{reading.error}</p>}
-              {reading.text !== null && !reading.error && <ArticleView text={reading.text} parts={reading.parts} focused={visible && focus === "article"} handle={articleHandle} />}
+              {reading.text !== null && !reading.error && <ArticleView text={reading.text} base={reading.article.link ?? null} parts={reading.parts} focused={visible && focus === "article"} handle={articleHandle} />}
             </>
           ) : (
             <p className="muted small empty">Choose an article to read it here</p>

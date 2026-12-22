@@ -20,12 +20,10 @@ export default function DraftsView({ vault, drafts, current, recent, onOpenDraft
   const [creating, setCreating] = useState<"draft" | "note" | null>(null);
   return (
     <div className="view drafts-view">
-      <div className="section-head">
-        <h2>Drafts</h2>
-        <button className="add" title="New draft" onClick={() => setCreating("draft")}>
-          +
-        </button>
-      </div>
+      {/* The panel is already headed Drafts, so its first list needs no heading of its own. */}
+      <button className="link new-row" onClick={() => setCreating("draft")}>
+        + New draft
+      </button>
       {creating === "draft" && <NewItem placeholder="Draft title, e.g. Attention essay" onCreate={onCreateDraft} onDone={() => setCreating(null)} />}
       {drafts.length === 0 && creating !== "draft" && <p className="muted small">None yet</p>}
       <ul className="list">
@@ -40,7 +38,7 @@ export default function DraftsView({ vault, drafts, current, recent, onOpenDraft
 
       <div className="section-head">
         <h2>Recent</h2>
-        <button className="add" title="New note" onClick={() => setCreating("note")}>
+        <button className="add" title="New note" aria-label="New note" onClick={() => setCreating("note")}>
           +
         </button>
       </div>
@@ -58,8 +56,11 @@ export default function DraftsView({ vault, drafts, current, recent, onOpenDraft
       </ul>
 
       <footer>
-        <button className="link" title={vault.root} onClick={onChooseVault}>
+        <span className="muted" title={vault.root}>
           {vault.root.replace(/\/$/, "").split("/").pop()} · {vault.notes} notes
+        </span>
+        <button className="link" title="Choose another notes folder" onClick={onChooseVault}>
+          Change…
         </button>
       </footer>
     </div>

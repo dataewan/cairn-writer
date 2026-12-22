@@ -98,3 +98,24 @@ export function placeTitles(dots: { i: number; x: number; y: number }[], width: 
   }
   return placed;
 }
+
+/**
+ * Where topic names go: each is pulled inside the canvas (`width` wide) if it would run off an
+ * edge, and the biggest topics are named first; a name that would overlap one already placed is
+ * left out (it comes back as you zoom in and the topics spread apart). `w` is a name's width
+ * from where its text starts; its coloured dot sits 14 to the left of that.
+ */
+export function placeTopicNames<T extends { at: { x: number; y: number }; w: number; size: number }>(labels: T[], width: number): T[] {
+  const kept: { x: number; y: number; w: number; h: number }[] = [];
+  const clash = (a: (typeof kept)[number], b: (typeof kept)[number]) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const out: T[] = [];
+  for (const l of [...labels].sort((a, b) => b.size - a.size)) {
+    // The box runs from the dot (14 left of the text) to the end of the name, 18 high above the baseline.
+    const x = Math.max(18, Math.min(l.at.x, width - 4 - l.w));
+    const box = { x: x - 14, y: l.at.y - 14, w: l.w + 14, h: 18 };
+    if (kept.some((k) => clash(box, k))) continue;
+    kept.push(box);
+    out.push({ ...l, at: { x, y: l.at.y } });
+  }
+  return out;
+}

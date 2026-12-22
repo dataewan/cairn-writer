@@ -7,7 +7,7 @@ import { Preview } from "../map/MapView";
 import { CACHE, cacheLayout, cachedLayout, centred, project, savedLayout, type Laid, type Point } from "./project";
 import Timeline from "./Timeline";
 import { parseCreated } from "./dates";
-import { extendLayout, nearestInDirection, newShare, placeTitles, type Direction } from "./place";
+import { extendLayout, nearestInDirection, newShare, placeTitles, placeTopicNames, type Direction } from "./place";
 
 /** Past this share of new notes, the landscape is laid out afresh rather than added to. */
 const REDRAW_AT = 0.2;
@@ -466,8 +466,11 @@ function LandscapeView({ visible, noteIds, here, shelf, onOpen, onMap, onLinkNot
           return { i, at: screen({ x: mid(xs), y: mid(ys) }), name: words.slice(0, NAME_WORDS).join(" · ") || `topic ${i + 1}`, more: words.slice(NAME_WORDS), size: t.members.length, central: state.notes[t.central] };
         })
       : [];
-  // Big topics are always named; smaller ones as you zoom in.
-  const shown = topicLabels.filter((l) => l.size * view.k >= 14);
+  // Big topics are always named; smaller ones as you zoom in, and where they don't overlap a bigger one's name.
+  const shown = placeTopicNames(
+    topicLabels.filter((l) => l.size * view.k >= 14).map((l) => ({ ...l, w: l.name.length * 7 + 6 })),
+    size.w,
+  );
 
   // Zoomed in, dots get their titles where they fit: the selected and open notes first, then
   // the most linked. Topic names and the hovered note's own label come before any of them.
@@ -490,9 +493,9 @@ function LandscapeView({ visible, noteIds, here, shelf, onOpen, onMap, onLinkNot
           {state.kind === "ready" && <span className="muted small"> · {state.notes.length} notes</span>}
         </span>
         {state.kind === "ready" && (
-          <div className="discover" title="Things worth a second look (d and ⇧D step through them)">
+          <div className="discover seg" role="group" aria-label="Discoveries" title="Things worth a second look (d and ⇧D step through them)">
             {KINDS.map((k) => (
-              <button key={k.id} className={kind === k.id ? "toggle on" : "toggle"} title={k.hint} onClick={() => choose(k.id)}>
+              <button key={k.id} className={kind === k.id ? "toggle on" : "toggle"} title={k.hint} aria-pressed={kind === k.id} onClick={() => choose(k.id)}>
                 {k.label}
               </button>
             ))}
@@ -505,6 +508,7 @@ function LandscapeView({ visible, noteIds, here, shelf, onOpen, onMap, onLinkNot
           <button className="toggle" title="Lay the notes out again, from scratch" onClick={() => (localStorage.removeItem(CACHE), setAttempt((a) => a + 1))}>
             Redraw
           </button>
+          <span className="sep" />
           <button className={help ? "toggle on" : "toggle"} title="Keyboard shortcuts" onClick={() => setHelp((h) => !h)}>
             Shortcuts
           </button>

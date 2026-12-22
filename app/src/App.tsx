@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as ipc from "./ipc";
+import { setVaultRoot } from "./images";
 import AskClaude from "./AskClaude";
 import { useAsks, type AskJob } from "./asks";
 import { useShelf } from "./shelf";
@@ -135,6 +136,7 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     const info = await ipc.vaultInfo();
+    if (info) setVaultRoot(info.root);
     setVault((v) => unchanged(v, info));
     if (!info) return;
     const [ns, ds] = await Promise.all([ipc.listNotes(), ipc.listDrafts()]);
@@ -470,7 +472,7 @@ export default function App() {
           <Resizer edge="right" width={panelWidth} reset={300} onChange={setPanelWidth} onDone={(w) => store(PANEL_WIDTH, w)} />
           <header className="panel-head">
             <h2>{viewLabel}</h2>
-            <button className="close" title="Hide panel (⌘\)" onClick={() => chooseView(view)}>
+            <button className="close" title="Hide panel (⌘\)" aria-label="Hide panel" onClick={() => chooseView(view)}>
               ×
             </button>
           </header>
@@ -593,10 +595,10 @@ export default function App() {
           <>
             <header className="pane-head">
               <div className="nav">
-                <button className="toggle" title="Back (⌘[)" disabled={!canStep(history, -1)} onClick={() => navigate(-1)}>
+                <button className="toggle" title="Back (⌘[)" aria-label="Back" disabled={!canStep(history, -1)} onClick={() => navigate(-1)}>
                   ←
                 </button>
-                <button className="toggle" title="Forward (⌘])" disabled={!canStep(history, 1)} onClick={() => navigate(1)}>
+                <button className="toggle" title="Forward (⌘])" aria-label="Forward" disabled={!canStep(history, 1)} onClick={() => navigate(1)}>
                   →
                 </button>
               </div>
@@ -617,7 +619,8 @@ export default function App() {
                 )}
                 <button
                   className={modalEditing ? "toggle on" : "toggle"}
-                  title={modalEditing ? "Modal editing is on: normal mode selects and acts, i types, Esc comes back. Click to turn it off" : "Modal editing, Helix-style: select blocks and sections, then act"}
+                  title={modalEditing ? "Modal editing is on (its mode shows beside Saved): normal mode selects and acts, i types, Esc comes back. Click to turn it off" : "Modal editing, Helix-style: select blocks and sections, then act"}
+                  aria-pressed={modalEditing}
                   onClick={() =>
                     setModalEditing((m) => {
                       store(MODAL, !m);
@@ -625,11 +628,12 @@ export default function App() {
                     })
                   }
                 >
-                  {modalEditing && mode ? <span className={`mode ${mode}`}>{mode === "normal" ? "NOR" : mode === "select" ? "SEL" : "INS"}</span> : "Modal"}
+                  Modal
                 </button>
                 <button
                   className={grammarCheck ? "toggle on" : "toggle"}
                   title="Check grammar and style with Harper, on this machine (spelling is always checked)"
+                  aria-pressed={grammarCheck}
                   onClick={() =>
                     setGrammarCheck((g) => {
                       store(GRAMMAR, !g);
@@ -656,6 +660,7 @@ export default function App() {
               grammarCheck={grammarCheck}
               modalEditing={modalEditing}
               onMode={setMode}
+              mode={mode}
               modalHost={{
                 newNote: (from) => setNewNote({ mode: "link", selection: "", from }),
                 pickNote: (done) => setPickNote(() => done),

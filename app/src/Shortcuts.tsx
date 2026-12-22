@@ -95,11 +95,11 @@ const READER: List = [
   ["d", "stop following the chosen feed or folder"],
   ["drag a feed onto a folder", "move it there (onto All feeds for the top)"],
   ["⇧J  ⇧K", "in the feeds, move the feed or folder down or up"],
-  ["⇧L  ⇧H", "into the folder above it, or out of its folder"],
+  ["> <", "into the folder above it, or out of its folder"],
   ["g  G", "the first or last feed"],
   ["z", "fold every folder, or unfold them all"],
   ["⌘R", "fetch the chosen feeds again (they're fetched on opening, and every 30 minutes)"],
-  ["⌃⌥8", "back to the editor (or another view's key)"],
+  ["Esc", "out of the article to the list; then stop searching; then back to the editor (so does ⌃⌥8)"],
 ];
 
 export type Where = "writing" | "insert" | "normal" | "map" | "landscape" | "reader";

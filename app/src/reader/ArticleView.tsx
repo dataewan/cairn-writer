@@ -2,7 +2,7 @@
 // j and k step by paragraph, ⇧J and ⇧K by section (the Reader sends those here), / searches,
 // gd follows a link. Nothing can change the text, and it never leaves normal mode.
 import { useEffect, useRef } from "react";
-import { Annotation, EditorState, type TransactionSpec } from "@codemirror/state";
+import { Annotation, Compartment, EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxHighlighting } from "@codemirror/language";
@@ -12,6 +12,7 @@ import { linkClicks, livePreview } from "../editor/livePreview";
 import { tables } from "../editor/tables";
 import { highlight } from "../editor/Editor";
 import { highlights, setParts } from "./highlights";
+import { imageBase, imagesAlways } from "../images";
 
 /** Marks the Reader putting an article in: the only change to the text allowed. */
 const loading = Annotation.define<boolean>();
@@ -33,11 +34,13 @@ export type ArticleHandle = {
   midCommand: () => boolean;
 };
 
-type Props = { text: string; parts: string[]; focused: boolean; handle: { current: ArticleHandle | null } };
+/** `base`: the article's address, which its relative image paths start from. */
+type Props = { text: string; base: string | null; parts: string[]; focused: boolean; handle: { current: ArticleHandle | null } };
 
-export default function ArticleView({ text, parts, focused, handle }: Props) {
+export default function ArticleView({ text, base, parts, focused, handle }: Props) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const baseSlot = useRef(new Compartment());
 
   useEffect(() => {
     view.current = new EditorView({
@@ -46,6 +49,8 @@ export default function ArticleView({ text, parts, focused, handle }: Props) {
         extensions: [
           markdown({ base: markdownLanguage }),
           livePreview,
+          imagesAlways.of(true),
+          baseSlot.current.of(imageBase.of(null)),
           tables,
           highlights,
           linkClicks(openLink),
@@ -68,13 +73,17 @@ export default function ArticleView({ text, parts, focused, handle }: Props) {
   useEffect(() => {
     const v = view.current;
     if (!v) return;
-    const spec: TransactionSpec = { changes: { from: 0, to: v.state.doc.length, insert: text }, annotations: loading.of(true) };
+    const spec: TransactionSpec = {
+      changes: { from: 0, to: v.state.doc.length, insert: text },
+      effects: baseSlot.current.reconfigure(imageBase.of(base)),
+      annotations: loading.of(true),
+    };
     v.dispatch(spec);
     v.dispatch(enterNormal(v.state));
     const first = unitsOf(v.state.doc).blocks[0];
     if (first) v.dispatch(select(first));
     v.scrollDOM.scrollTop = 0;
-  }, [text]);
+  }, [text, base]);
 
   // The parts marked interesting (after the text, so they're found in it).
   useEffect(() => {

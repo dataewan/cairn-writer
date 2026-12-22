@@ -71,7 +71,7 @@ pnpm tauri dev      # run in development
 pnpm tauri build    # build target/release/bundle/macos/Cairn Writer.app
 ```
 
-Cairn Writer is a Markdown editor for **drafts** (`cairn-<name>.md` files next to your notes) and for notes themselves, with your Zettelkasten in a side panel. The activity bar on the left switches the panel between:
+Cairn Writer is a Markdown editor for **drafts** (`cairn-<name>.md` files next to your notes) and for notes themselves, with your Zettelkasten in a side panel. The activity bar on the left opens a side panel beside the editor (the top group), or, below its divider, a view that takes the editor's place (Map, Landscape, Reader); Esc goes back:
 
 | | View | Shortcut |
 |---|---|---|
@@ -82,6 +82,7 @@ Cairn Writer is a Markdown editor for **drafts** (`cairn-<name>.md` files next t
 | ⁘ | **Landscape**: the whole vault laid out by meaning, coloured by topic, with discoveries and a timeline | ⌃⌥5 |
 | ? | **Ask Claude**: ideas, gaps, counter-arguments and research for the section | ⌃⌥6, ⌘⇧K |
 | ⤓ | **Capture**: turn a URL or a PDF into a note | ⌃⌥7 |
+| ≋ | **Reader**: your RSS feeds; turn an article and its highlights into a note | ⌃⌥8 |
 
 ⌘P finds any note or draft by title or text, ⌘N makes a new note, ⌘\\ hides the panel, and *Shortcuts* in the app lists the editor's keys: formatting, `[[` links, moving paragraphs and sections, folding, back and forward. Spelling is checked by macOS, and grammar and style by [Harper](https://writewithharper.com), on your machine; the *Grammar* button turns it off.
 

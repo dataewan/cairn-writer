@@ -165,6 +165,7 @@ export function JobDetail({ job, notes, editor, asks, shelf, onOpen, onGoto, ope
         <button
           className="remove"
           title="Remove from history"
+          aria-label="Remove from history"
           onClick={(e) => {
             e.stopPropagation();
             asks.remove(job.id);

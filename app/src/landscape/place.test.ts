@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extendLayout, nearestInDirection, newShare, placeTitles } from "./place";
+import { extendLayout, nearestInDirection, newShare, placeTitles, placeTopicNames } from "./place";
 
 describe("moving between notes by keys", () => {
   const points = [
@@ -72,5 +72,25 @@ describe("titles beside dots", () => {
     ];
     const placed = placeTitles(dots, () => 60, [{ x: 190, y: -10, w: 80, h: 20 }]);
     expect(placed.map((p) => p.i)).toEqual([0, 2]);
+  });
+});
+
+describe("topic names", () => {
+  const name = (x: number, y: number, size: number, w = 100) => ({ at: { x, y }, w, size });
+
+  it("leaves out a smaller topic's name where it would overlap a bigger one's", () => {
+    const placed = placeTopicNames([name(100, 100, 5), name(150, 105, 50)], 800);
+    expect(placed.map((l) => l.size)).toEqual([50]);
+  });
+
+  it("keeps names that don't touch", () => {
+    expect(placeTopicNames([name(100, 100, 5), name(100, 200, 50)], 800)).toHaveLength(2);
+  });
+
+  it("pulls a name back inside the right and left edges", () => {
+    const [right] = placeTopicNames([name(760, 100, 5)], 800);
+    expect(right.at.x + right.w).toBeLessThanOrEqual(796);
+    const [left] = placeTopicNames([name(2, 100, 5)], 800);
+    expect(left.at.x).toBe(18);
   });
 });

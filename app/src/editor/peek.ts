@@ -4,10 +4,11 @@ import { syntaxTree } from "@codemirror/language";
 import { type EditorState, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import MarkdownIt from "markdown-it";
+import { withImages } from "../images";
 import { noteIdFromUrl } from "../links";
 import { blockAt } from "./structure";
 
-const md = new MarkdownIt({ linkify: true });
+const md = withImages(new MarkdownIt({ linkify: true }));
 
 export type PeekActions = {
   title: (id: string) => string | undefined;

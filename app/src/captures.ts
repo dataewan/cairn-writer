@@ -38,6 +38,13 @@ export function sourceName(source: string): string {
   return /^https?:\/\//.test(s) ? s.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") : (s.split("/").pop() ?? s);
 }
 
+/** Just the site of a web address ("bits.logic.inc"); a file's name, as `sourceName`. */
+export function siteName(source: string): string {
+  const s = source.trim();
+  const host = /^https?:\/\/(?:www\.)?([^/?#]+)/.exec(s)?.[1];
+  return host ?? sourceName(s);
+}
+
 export function useCaptures() {
   const [captures, setCaptures] = useState<Capture[]>([]);
   const loaded = useRef(false);

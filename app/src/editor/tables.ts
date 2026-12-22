@@ -4,8 +4,9 @@ import { syntaxTree } from "@codemirror/language";
 import { type EditorState, RangeSetBuilder, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import MarkdownIt from "markdown-it";
+import { withImages } from "../images";
 
-const md = new MarkdownIt();
+const md = withImages(new MarkdownIt());
 const rawLine = Decoration.line({ class: "cm-table-raw" });
 
 class TableWidget extends WidgetType {

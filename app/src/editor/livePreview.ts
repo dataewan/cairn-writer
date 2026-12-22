@@ -1,13 +1,104 @@
 // Obsidian-style live preview: Markdown syntax is hidden except where the cursor is, so
 // headings, emphasis and links read as formatted text while staying plain Markdown.
 import { syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import { RangeSetBuilder, type EditorState } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { caption, imageBase, imagesAlways, imageSrc } from "../images";
 
 const hide = Decoration.replace({});
 const linkText = Decoration.mark({ class: "cm-link-text" });
 const headingLine = (level: number) => Decoration.line({ class: `cm-h cm-h${level}` });
+const quoteLine = Decoration.line({ class: "cm-quote" });
+const codeLine = (first: boolean, last: boolean) =>
+  Decoration.line({ class: ["cm-codeblock", first ? "cm-codeblock-first" : "", last ? "cm-codeblock-last" : ""].join(" ").trim() });
+const fence = Decoration.mark({ class: "cm-codefence" });
+
+/** An image, shown in place of its Markdown; it's a block of its own when it's all its line holds. */
+class ImageWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+    readonly block: boolean,
+    /** "Figure 2: …" under a block image; empty for one within a line. */
+    readonly caption: string,
+    readonly title: string,
+  ) {
+    super();
+  }
+  eq(other: ImageWidget) {
+    return other.src === this.src && other.alt === this.alt && other.block === this.block && other.caption === this.caption && other.title === this.title;
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement("span");
+    wrap.className = this.block ? "cm-image cm-image-block" : "cm-image";
+    const img = document.createElement("img");
+    img.src = this.src;
+    img.alt = this.alt;
+    img.title = this.title || this.alt;
+    img.loading = "lazy";
+    // Its height is only known once it loads, so the editor measures again then.
+    img.onload = () => view.requestMeasure();
+    img.onerror = () => {
+      wrap.className = "cm-image cm-image-missing";
+      wrap.textContent = `Image not found: ${this.alt || this.src}`;
+      view.requestMeasure();
+    };
+    wrap.appendChild(img);
+    if (this.caption) {
+      const cap = document.createElement("span");
+      cap.className = "figure-caption";
+      cap.textContent = this.caption;
+      wrap.appendChild(cap);
+    }
+    return wrap;
+  }
+  // A click goes to the editor, which puts the cursor there and so shows the Markdown to edit.
+  ignoreEvent() {
+    return false;
+  }
+}
+
+/** Whether an image is all its line holds, so it shows as a block, with a caption. */
+function alone(state: EditorState, node: { from: number; to: number }): boolean {
+  return state.doc.lineAt(node.from).text.trim() === state.sliceDoc(node.from, node.to).trim();
+}
+
+/** The figure number of each block image, by where it starts: counted through the whole text, once per parse. */
+const figures = new WeakMap<Tree, Map<number, number>>();
+function figureNumbers(state: EditorState): Map<number, number> {
+  const tree = syntaxTree(state);
+  let numbers = figures.get(tree);
+  if (!numbers) {
+    const found = new Map<number, number>();
+    tree.iterate({
+      enter: (node) => {
+        if (node.name !== "Image") return;
+        if (alone(state, node)) found.set(node.from, found.size + 1);
+        return false;
+      },
+    });
+    figures.set(tree, found);
+    numbers = found;
+  }
+  return numbers;
+}
+
+/** `![alt](src "title")` as an image, unless the cursor is in it. */
+function image(state: EditorState, node: SyntaxNode): { from: number; to: number; deco: Decoration } | null {
+  if (!state.facet(imagesAlways) && active(state, node.from, node.to)) return null;
+  const url = node.getChild("URL");
+  if (!url) return null;
+  const marks = node.getChildren("LinkMark");
+  const alt = marks.length >= 2 ? state.sliceDoc(marks[0].to, marks[1].from) : "";
+  const titleNode = node.getChild("LinkTitle");
+  // The title without its quotes or brackets: "…", '…' or (…).
+  const title = titleNode ? state.sliceDoc(titleNode.from + 1, titleNode.to - 1) : "";
+  const block = alone(state, node);
+  const n = block ? figureNumbers(state).get(node.from) : undefined;
+  const src = imageSrc(state.sliceDoc(url.from, url.to), state.facet(imageBase));
+  return { from: node.from, to: node.to, deco: Decoration.replace({ widget: new ImageWidget(src, alt, block, n ? caption(n, title, alt) : "", title) }) };
+}
 
 /** Whether any selection touches `from..to`; syntax there stays visible for editing. */
 function active(state: EditorState, from: number, to: number): boolean {
@@ -39,13 +130,55 @@ function build(view: EditorView): DecorationSet {
           }
           return;
         }
+        // A quote: a bar down its lines, and its ">" hidden unless the cursor is in it.
+        if (name === "Blockquote") {
+          const first = state.doc.lineAt(node.from).number;
+          const last = state.doc.lineAt(node.to).number;
+          for (let n = first; n <= last; n++) {
+            const line = state.doc.line(n);
+            decorations.push({ from: line.from, to: line.from, deco: quoteLine });
+          }
+          if (!active(state, node.from, node.to)) {
+            for (const mark of node.node.getChildren("QuoteMark")) {
+              const after = state.sliceDoc(mark.to, mark.to + 1) === " " ? 1 : 0;
+              add(mark.from, mark.to + after, hide);
+            }
+          }
+          return;
+        }
+        // A fenced code block: a tinted block, its ``` hidden unless the cursor is in it (the
+        // language, if named, stays as a quiet label).
+        if (name === "FencedCode") {
+          const first = state.doc.lineAt(node.from).number;
+          const last = state.doc.lineAt(node.to).number;
+          for (let n = first; n <= last; n++) {
+            const line = state.doc.line(n);
+            decorations.push({ from: line.from, to: line.from, deco: codeLine(n === first, n === last) });
+          }
+          if (!active(state, node.from, node.to)) {
+            for (const mark of node.node.getChildren("CodeMark")) add(mark.from, mark.to, hide);
+            const info = node.node.getChild("CodeInfo");
+            if (info) add(info.from, info.to, fence);
+          }
+          return false;
+        }
         if (name === "Emphasis" || name === "StrongEmphasis" || name === "InlineCode" || name === "Strikethrough") {
           if (active(state, node.from, node.to)) return;
           const markName = name === "InlineCode" ? "CodeMark" : name === "Strikethrough" ? "StrikethroughMark" : "EmphasisMark";
           for (const mark of node.node.getChildren(markName)) add(mark.from, mark.to, hide);
           return;
         }
+        if (name === "Image") {
+          const shown = image(state, node.node);
+          if (shown) decorations.push(shown);
+          return false;
+        }
         if (name === "Link") {
+          // An image that links somewhere: the image shows, inside the link.
+          for (const inner of node.node.getChildren("Image")) {
+            const shown = image(state, inner);
+            if (shown) decorations.push(shown);
+          }
           if (active(state, node.from, node.to)) return false;
           const marks = node.node.getChildren("LinkMark");
           // [text](url): hide "[" and everything from "]" to the end.

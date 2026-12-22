@@ -46,6 +46,15 @@ export function charToUtf16(text: string): (char: number) => number {
   return (c) => offsets[Math.min(c, offsets.length - 1)];
 }
 
+/**
+ * Whether `pos` is on a Markdown heading line ("# …" to "###### …"). Headings here are often
+ * lowercase on purpose, so Harper's capitalisation findings are dropped there.
+ */
+export function onHeading(text: string, pos: number): boolean {
+  const start = text.lastIndexOf("\n", pos - 1) + 1;
+  return /^#{1,6}\s/.test(text.slice(start, start + 8));
+}
+
 async function diagnostics(view: EditorView): Promise<Diagnostic[]> {
   const text = view.state.doc.toString();
   if (!text.trim()) return [];
@@ -54,7 +63,8 @@ async function diagnostics(view: EditorView): Promise<Diagnostic[]> {
   const pos = charToUtf16(text);
   // The document may have changed while Harper worked; drop findings that no longer fit.
   if (view.state.doc.toString() !== text) return [];
-  return lints.map((lint) => {
+  const kept = lints.filter((lint) => !(lint.lint_kind() === "Capitalization" && onHeading(text, pos(lint.span().start))));
+  return kept.map((lint) => {
     const span = lint.span();
     const from = pos(span.start);
     const to = pos(span.end);

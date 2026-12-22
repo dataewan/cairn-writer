@@ -1,6 +1,7 @@
 import Shortcuts from "../Shortcuts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import MarkdownIt from "markdown-it";
+import { withImages } from "../images";
 import * as ipc from "../ipc";
 import type { Shelf } from "../shelf";
 import Resizer from "../Resizer";
@@ -10,7 +11,7 @@ import { centreOn, current, moveTo, same, startTrail, type Centre, type Trail } 
 import { appendLink } from "./append";
 import { linkedIds } from "../related";
 
-const md = new MarkdownIt({ linkify: true });
+const md = withImages(new MarkdownIt({ linkify: true }));
 
 const MAX_LINKED = 12;
 const MAX_SIMILAR = 12;
@@ -215,10 +216,10 @@ export default function MapView({ start, notes, shelf, onOpen, onClose, onLinkIn
     <div className="map">
       <header className="pane-head">
         <div className="nav">
-          <button className="toggle" title="Back (⌘[)" disabled={trail.index === 0} onClick={() => step(-1)}>
+          <button className="toggle" title="Back (⌘[)" aria-label="Back" disabled={trail.index === 0} onClick={() => step(-1)}>
             ←
           </button>
-          <button className="toggle" title="Forward (⌘])" disabled={trail.index === trail.centres.length - 1} onClick={() => step(1)}>
+          <button className="toggle" title="Forward (⌘])" aria-label="Forward" disabled={trail.index === trail.centres.length - 1} onClick={() => step(1)}>
             →
           </button>
         </div>

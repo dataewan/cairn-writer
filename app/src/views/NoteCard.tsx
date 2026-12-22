@@ -1,9 +1,10 @@
 import { useState } from "react";
 import MarkdownIt from "markdown-it";
+import { withImages } from "../images";
 import * as ipc from "../ipc";
 import { dragLink, type Shelf } from "../shelf";
 
-const md = new MarkdownIt({ linkify: true });
+const md = withImages(new MarkdownIt({ linkify: true }));
 
 type Props = {
   note: ipc.NoteSummary;

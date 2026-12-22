@@ -98,6 +98,14 @@ fn vault_info(app: State<App>) -> Option<VaultInfo> {
     guard.as_ref().map(|v| VaultInfo { root: v.root.clone(), notes: v.notes().count() })
 }
 
+/// Lets the window load files from the notes folder (and folders in it) through the asset
+/// protocol, so images in notes show. Nothing outside the folder can be loaded this way.
+fn allow_images(handle: &AppHandle, root: &Path) {
+    if let Err(e) = handle.asset_protocol_scope().allow_directory(root, true) {
+        eprintln!("can't show images from {}: {e}", root.display());
+    }
+}
+
 #[tauri::command]
 fn set_vault(handle: AppHandle, app: State<App>, path: PathBuf) -> Res<VaultInfo> {
     let vault = Vault::load(&path).map_err(err)?;
@@ -109,6 +117,7 @@ fn set_vault(handle: AppHandle, app: State<App>, path: PathBuf) -> Res<VaultInfo
     config.save()?;
     let info = VaultInfo { root: vault.root.clone(), notes: vault.notes().count() };
     *app.vault.lock().unwrap() = Some(vault);
+    allow_images(&handle, &path);
     *app.watcher.lock().unwrap() = watch(&handle, &path).ok();
     *app.index.lock().unwrap() = Index::Building;
     *app.topics.lock().unwrap() = Index::Building;
@@ -625,6 +634,7 @@ fn main() {
             let handle = app.handle().clone();
             let root = handle.state::<App>().vault.lock().unwrap().as_ref().map(|v| v.root.clone());
             if let Some(root) = root {
+                allow_images(&handle, &root);
                 reindex(&handle, root.clone());
                 match watch(&handle, &root) {
                     Ok(w) => *handle.state::<App>().watcher.lock().unwrap() = Some(w),

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as ipc from "../ipc";
 import { when } from "../AskClaude";
-import { sourceName, type Capture, type Captures } from "../captures";
+import { siteName, sourceName, type Capture, type Captures } from "../captures";
 
 type Props = {
   captures: Captures;
@@ -76,13 +76,14 @@ function CaptureItem({ capture: c, open: startOpen, captures, notes, onOpen }: {
         <span className="chevron">{expanded ? "▾" : "▸"}</span>
         <span className="what">
           <strong>{c.title || sourceName(c.source)}</strong>
-          <span className="muted small">
-            {sourceName(c.source)} · {when(c.at)} · {status}
+          <span className="muted small" title={c.source}>
+            {siteName(c.source)} · {when(c.at)} · {status}
           </span>
         </span>
         <button
           className="remove"
           title="Remove"
+          aria-label="Remove"
           onClick={(e) => {
             e.stopPropagation();
             captures.remove(c.id);
