@@ -434,7 +434,7 @@ A feed reader inside Cairn, so reading turns into notes: feeds in a tree of fold
 - The Rust side fetches feeds (`feed-rs` for RSS, Atom and JSON Feed), since the webview can't.
 
 ### Step 1: Feeds and folders
-*Built.* Feeds are read by `feed-rs` in the core crate (`feeds.rs`), with OPML through `quick-xml`; the Reader keeps `reader.json` in the app's data folder, with up to 300 articles in all, across every feed (the newest, plus any highlighted). Keys: a to add, ⇧A for a folder, c to rename, d to remove, drag or ⇧J ⇧K ⇧H ⇧L to move (as in an outline), g G for the ends, z to fold or unfold all, ⌘R to refresh. 
+*Built.* Feeds are read by `feed-rs` in the core crate (`feeds.rs`), with OPML through `quick-xml`; the Reader keeps `reader.json` in the app's data folder, with up to 300 articles a feed (its newest, plus any highlighted). Keys: a to add, ⇧A for a folder, c to rename, d to remove, drag or ⇧J ⇧K ⇧H ⇧L to move (as in an outline), g G for the ends, z to fold or unfold all, ⌘R to refresh. 
 
 - Add a feed by URL, or by a site's address: its feed link on the page, or else the usual addresses (feed, rss/, feed.xml, rss.xml, atom.xml, index.xml), beside the page and at the top of the site.
 - Folders in a tree: create, rename, delete, and move feeds between them.
@@ -470,5 +470,5 @@ A feed reader inside Cairn, so reading turns into notes: feeds in a tree of fold
 
 ### Decided
 - ⌃⌥8 opens the Reader.
-- Old articles are pruned by number, not age: the newest 300 across every feed, read or not, plus any highlighted.
+- Old articles are pruned by number, not age: each feed keeps its newest 300, read or not, plus any highlighted.
 - Refreshing is ⌘R, not `r`: it isn't needed often. x marks read, i highlights, n makes a note; the one Space key, Space c, sends the article's address to Capture for Claude to draft a note from its page. Both n and Space c mark the article read, moving it to Older (u takes that back).

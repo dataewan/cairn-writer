@@ -231,7 +231,7 @@ pub fn to_opml(nodes: &[Node]) -> String {
     out
 }
 
-/// How many articles are kept in all, across every feed: the newest, plus any highlighted.
+/// How many articles each feed keeps: its newest, plus any highlighted.
 const KEEP: usize = 300;
 
 /// The Reader's saved state: the tree, and each feed's articles.
@@ -296,28 +296,21 @@ impl Store {
             }
         }
         list.sort_by(|a, b| b.published.cmp(&a.published));
-        self.prune();
+        self.prune(url);
         added
     }
 
-    /// Keeps the newest KEEP articles across every feed, and any older ones highlighted (as a
-    /// whole or in parts); the rest go, with what was known about them.
-    fn prune(&mut self) {
-        let marked = |s: &Self, a: &Article| {
+    /// Keeps a feed's newest KEEP articles (its list is newest first), and any older ones
+    /// highlighted (as a whole or in parts); the rest go, with what was known about them.
+    fn prune(&mut self, url: &str) {
+        let (interesting, highlights) = (&self.interesting, &self.highlights);
+        let Some(list) = self.articles.get_mut(url) else { return };
+        let mut kept = 0;
+        list.retain(|a| {
+            kept += 1;
             let k = key(&a.feed, &a.id);
-            s.interesting.contains(&k) || s.highlights.contains_key(&k)
-        };
-        let mut dates: Vec<&Option<String>> = self.articles.values().flatten().filter(|a| !marked(self, a)).map(|a| &a.published).collect();
-        if dates.len() <= KEEP {
-            return;
-        }
-        dates.sort_by(|a, b| b.cmp(a));
-        // The newest KEEP stay; ties at the cut all stay, so which feed loses one isn't arbitrary.
-        let cut = dates[KEEP - 1].clone();
-        let keep: HashSet<String> = self.articles.values().flatten().filter(|a| marked(self, a) || a.published >= cut).map(|a| key(&a.feed, &a.id)).collect();
-        for list in self.articles.values_mut() {
-            list.retain(|a| keep.contains(&key(&a.feed, &a.id)));
-        }
+            kept <= KEEP || interesting.contains(&k) || highlights.contains_key(&k)
+        });
         self.forget_dropped();
     }
 
@@ -654,16 +647,15 @@ mod tests {
     }
 
     #[test]
-    fn keeps_the_newest_across_every_feed() {
+    fn keeps_the_newest_of_each_feed() {
         let mut store = Store::default();
         let article = |feed: &str, i: usize| Article { id: format!("{i}"), feed: feed.into(), title: format!("{i}"), link: None, published: Some(format!("2024-01-{:02}T{:02}:{:02}:00Z", 1 + i / 1440, i / 60 % 24, i % 60)), summary: None, content: None };
-        // Old articles in one feed, newer in another: the newest KEEP in all stay.
-        store.merge("old", (0..200).map(|i| article("old", i)).collect());
-        store.merge("new", (200..400).map(|i| article("new", i)).collect());
-        assert_eq!(store.articles.values().flatten().count(), KEEP);
-        assert_eq!(store.articles["new"].len(), 200);
-        assert_eq!(store.articles["old"].len(), 100);
-        assert_eq!(store.articles["old"].last().unwrap().id, "100");
+        // Each feed keeps its own newest KEEP, however old they are next to another feed's.
+        store.merge("old", (0..KEEP + 50).map(|i| article("old", i)).collect());
+        store.merge("new", (1000..1000 + KEEP).map(|i| article("new", i)).collect());
+        assert_eq!(store.articles["old"].len(), KEEP);
+        assert_eq!(store.articles["new"].len(), KEEP);
+        assert_eq!(store.articles["old"].last().unwrap().id, "50");
     }
 
     #[test]
